@@ -9,6 +9,7 @@ Built with Kotlin and Jetpack Compose, based on a Figma design.
 
 - Email and password accounts
 - Garden setup with a starter seed and avatar
+- Place, move and remove plants and decorations
 - Journal with writing and drawing entries
 - Weather and daily quests that pay coins
 - Shop with plants, decorations and mystery bags
@@ -32,5 +33,6 @@ Accounts use Firebase. To run without a connection, set `USE_FIREBASE_LOGIN` to 
 ## Not finished yet
 
 - Coins, garden, journal and quests are saved on the phone, not in the cloud.
+- Plants don't grow yet.
 - Only the Hairstyle category has avatar options.
 - Visiting gardens, notifications and stickers use sample data.

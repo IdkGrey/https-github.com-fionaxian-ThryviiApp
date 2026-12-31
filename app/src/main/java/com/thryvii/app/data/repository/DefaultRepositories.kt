@@ -1,6 +1,8 @@
 package com.thryvii.app.data.repository
 
 import com.thryvii.app.data.Catalog
+import com.thryvii.app.data.GardenCell
+import com.thryvii.app.data.GardenGrid
 import com.thryvii.app.data.model.JournalEntry
 import com.thryvii.app.data.model.PlacedItem
 import com.thryvii.app.data.model.Profile
@@ -80,7 +82,7 @@ class DefaultGardenRepository(private val store: AppStateStore) : GardenReposito
         store.state.map { it.inventory }.distinctUntilChanged()
 
     override val placed: Flow<List<PlacedItem>> =
-        store.state.map { it.placed }.distinctUntilChanged()
+        store.state.map { GardenGrid.withCells(it.placed) }.distinctUntilChanged()
 
     override suspend fun purchase(catalogKey: String): PurchaseResult =
         store.transact { s ->
@@ -101,19 +103,45 @@ class DefaultGardenRepository(private val store: AppStateStore) : GardenReposito
             next to PurchaseResult.Success(received, price)
         }
 
-    override suspend fun place(itemKey: String): Boolean =
+    override suspend fun place(itemKey: String): Long? =
         store.transact { s ->
+            val placed = GardenGrid.withCells(s.placed)
             val owned = s.inventory[itemKey] ?: 0
-            if (owned <= 0) {
-                s to false
+            val cell = GardenGrid.cellFor(itemKey, placed)
+            if (owned <= 0 || cell == null) {
+                s to null
             } else {
                 s.copy(
                     inventory = s.inventory + (itemKey to owned - 1),
-                    placed = s.placed + PlacedItem(s.nextPlacedId, itemKey),
+                    placed = placed + PlacedItem(s.nextPlacedId, itemKey, cell.col, cell.row),
                     nextPlacedId = s.nextPlacedId + 1
+                ) to s.nextPlacedId
+            }
+        }
+
+    override suspend fun move(placedId: Long, cell: GardenCell): Boolean =
+        store.transact { s ->
+            val placed = GardenGrid.withCells(s.placed)
+            if (placed.none { it.id == placedId } || cell !in GardenGrid.freeCells(placed)) {
+                s to false
+            } else {
+                s.copy(
+                    placed = placed.map {
+                        if (it.id == placedId) it.copy(col = cell.col, row = cell.row) else it
+                    }
                 ) to true
             }
         }
+
+    override suspend fun remove(placedId: Long) = store.update { s ->
+        // Fix positions first, so the remaining items don't shift when one is taken out.
+        val placed = GardenGrid.withCells(s.placed)
+        val item = placed.firstOrNull { it.id == placedId } ?: return@update s
+        s.copy(
+            inventory = s.inventory + (item.key to (s.inventory[item.key] ?: 0) + 1),
+            placed = placed - item
+        )
+    }
 }
 
 class DefaultJournalRepository(private val store: AppStateStore) : JournalRepository {

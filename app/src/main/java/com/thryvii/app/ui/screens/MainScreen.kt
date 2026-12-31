@@ -54,7 +54,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -133,9 +132,8 @@ import com.thryvii.app.ui.viewmodel.rememberViewModelFactory
 
 /**
  * Main garden screen (Figma nodes 1:1082 "Main" and 1:1260 "Edit"). Both frames share a background
- * and top bar, so Edit is a mode on this screen, not its own route. Selecting the watering can in
- * edit mode swaps the background and shows Move/Delete. The watering can's tap target is a hotspot
- * placed over the background art and moves with it.
+ * and top bar, so Edit is a mode on this screen, not its own route. Selecting an item in edit mode
+ * shows Move/Delete.
  */
 @Composable
 fun MainScreen(
@@ -154,12 +152,15 @@ fun MainScreen(
     val shopMessage by shopViewModel.message.collectAsState()
     val ownedPlants by gardenViewModel.ownedPlants.collectAsState()
     val ownedDecorations by gardenViewModel.ownedDecorations.collectAsState()
+    val placedItems by gardenViewModel.placed.collectAsState()
     val journalData by journalViewModel.entries.collectAsState()
     val journalEntries = remember(journalData) { journalData.map { it.toUi() } }
     val quests by questsViewModel.quests.collectAsState()
     val username = profile?.username?.takeIf { it.isNotBlank() } ?: "Sunny_Sprout"
     var isEditMode by remember { mutableStateOf(false) }
-    var isWateringCanSelected by remember { mutableStateOf(false) }
+    var selectedItemId by remember { mutableStateOf<Long?>(null) }
+    var isMovingItem by remember { mutableStateOf(false) }
+    var showGardenFull by remember { mutableStateOf(false) }
     var showQuoteDialog by remember { mutableStateOf(false) }
     var showSaveQuoteDialog by remember { mutableStateOf(false) }
     var showWeatherDialog by remember { mutableStateOf(false) }
@@ -198,6 +199,27 @@ fun MainScreen(
         }
     }
 
+    LaunchedEffect(showGardenFull) {
+        if (showGardenFull) {
+            delay(3000)
+            showGardenFull = false
+        }
+    }
+
+    fun selectItem(id: Long?) {
+        selectedItemId = id
+        isMovingItem = false
+    }
+
+    // A new item starts out selected and ready to move, so the player can choose its spot.
+    fun placeItem(itemKey: String) {
+        gardenViewModel.place(itemKey) { id ->
+            selectedItemId = id
+            isMovingItem = id != null
+            showGardenFull = id == null
+        }
+    }
+
     fun startTravelTransition(label: String, action: () -> Unit) {
         travelLabel = label
         pendingTravelAction = action
@@ -210,18 +232,15 @@ fun MainScreen(
         label = "edit-garden-highlight"
     )
 
-    val backgroundRes = when {
-        isWateringCanSelected -> R.drawable.main_background_watering_can
-        isEditMode -> R.drawable.main_background_edit
-        else -> R.drawable.main_background
-    }
+    val backgroundRes =
+        if (isEditMode) R.drawable.main_background_edit else R.drawable.main_background
 
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
         // Scaled up and shifted so the sprout plot is the focal point. The scale must be large
         // enough to cover the shift, or the green window background shows along the bottom edge.
-        // The watering can hotspot is inside this layer so it stays aligned with the art.
+        // Placed items are inside this layer so they stay aligned with the art.
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
             Box(
                 modifier = Modifier
@@ -241,15 +260,17 @@ fun MainScreen(
                     )
                 }
 
-                // Watering can hotspot, edit mode only.
-                if (isEditMode) {
-                    Box(
-                        modifier = Modifier
-                            .align(BiasAlignment(horizontalBias = 0.12f, verticalBias = 0.38f))
-                            .size(120.dp)
-                            .clickable { isWateringCanSelected = !isWateringCanSelected }
-                    )
-                }
+                GardenItemsLayer(
+                    placed = placedItems,
+                    isEditing = isEditMode,
+                    selectedId = selectedItemId,
+                    isMoving = isMovingItem,
+                    onSelect = { selectItem(it) },
+                    onMoveTo = { cell ->
+                        selectedItemId?.let { gardenViewModel.move(it, cell) }
+                        isMovingItem = false
+                    }
+                )
             }
         }
 
@@ -325,17 +346,43 @@ fun MainScreen(
             verticalPadding = 8.dp
         )
 
-        // Right rail: depends on normal, edit or watering can mode
+        val gardenHint = when {
+            showGardenFull -> "Garden full. Delete an item first."
+            isMovingItem -> "Tap a square to move it there"
+            isEditMode && selectedItemId == null && placedItems.isNotEmpty() ->
+                "Tap an item to move or delete it"
+            else -> null
+        }
+        if (gardenHint != null) {
+            GardenHint(
+                text = gardenHint,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp)
+            )
+        }
+
+        // Right rail: depends on normal or edit mode, and whether an item is selected
         Box(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 40.dp)) {
             Crossfade(
-                targetState = Pair(isEditMode, isWateringCanSelected),
+                targetState = Pair(isEditMode, selectedItemId != null),
                 label = "side-rail-crossfade"
-            ) { (editing, canSelected) ->
+            ) { (editing, itemSelected) ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
-                        canSelected -> {
-                            SquareIconCard(iconRes = R.drawable.icon_move, label = "Move")
-                            SquareIconCard(iconRes = R.drawable.icon_delete, label = "Delete")
+                        itemSelected -> {
+                            SquareIconCard(
+                                iconRes = R.drawable.icon_move,
+                                label = "Move",
+                                containerColor = if (isMovingItem) SelectedPeach else CardCream,
+                                onClick = { isMovingItem = !isMovingItem }
+                            )
+                            SquareIconCard(
+                                iconRes = R.drawable.icon_delete,
+                                label = "Delete",
+                                onClick = {
+                                    selectedItemId?.let { gardenViewModel.remove(it) }
+                                    selectItem(null)
+                                }
+                            )
                         }
                         editing -> {
                             SquareIconCard(
@@ -398,7 +445,7 @@ fun MainScreen(
                 onClick = {
                     if (isEditMode) {
                         isEditMode = false
-                        isWateringCanSelected = false
+                        selectItem(null)
                     } else {
                         isEditMode = true
                     }
@@ -537,7 +584,7 @@ fun MainScreen(
                 items = ownedDecorations.map { AddItemOption(it.item.key, drawableFor(it.item.key), it.item.label, it.owned) },
                 confirmLabel = "ADD DECORATION",
                 badgeBorderColor = NoteBrown,
-                onConfirm = { option -> gardenViewModel.place(option.key) },
+                onConfirm = { option -> placeItem(option.key) },
                 onClose = { showAddDecorationScreen = false }
             )
         }
@@ -549,7 +596,7 @@ fun MainScreen(
                 items = ownedPlants.map { AddItemOption(it.item.key, drawableFor(it.item.key), it.item.label, it.owned) },
                 confirmLabel = "ADD PLANT",
                 badgeBorderColor = PriceBorderGray,
-                onConfirm = { option -> gardenViewModel.place(option.key) },
+                onConfirm = { option -> placeItem(option.key) },
                 onClose = { showAddPlantScreen = false }
             )
         }

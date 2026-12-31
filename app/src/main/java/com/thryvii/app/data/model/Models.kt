@@ -1,5 +1,6 @@
 package com.thryvii.app.data.model
 
+import com.thryvii.app.data.GardenCell
 import kotlinx.serialization.Serializable
 
 // Plain, serializable domain models. They hold only strings, numbers and lists (no Compose
@@ -37,9 +38,18 @@ data class MysteryBag(
     val price: Int = 10
 )
 
-/** An item the player has put into the garden (see GardenRepository.place). */
+/** An item the player has put into the garden, and the square it stands on. */
 @Serializable
-data class PlacedItem(val id: Long, val key: String)
+data class PlacedItem(
+    val id: Long,
+    val key: String,
+    val col: Int? = null,
+    val row: Int? = null
+) {
+    /** Null for items that don't have a square yet. */
+    val cell: GardenCell?
+        get() = if (col != null && row != null) GardenCell(col, row) else null
+}
 
 sealed interface PurchaseResult {
     data class Success(val received: CatalogItem, val price: Int) : PurchaseResult

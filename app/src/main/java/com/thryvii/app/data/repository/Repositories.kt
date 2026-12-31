@@ -1,5 +1,6 @@
 package com.thryvii.app.data.repository
 
+import com.thryvii.app.data.GardenCell
 import com.thryvii.app.data.model.JournalEntry
 import com.thryvii.app.data.model.PlacedItem
 import com.thryvii.app.data.model.Profile
@@ -49,8 +50,17 @@ interface GardenRepository {
      */
     suspend fun purchase(catalogKey: String): PurchaseResult
 
-    /** Moves one owned item from the inventory into the garden. False if none are owned. */
-    suspend fun place(itemKey: String): Boolean
+    /**
+     * Moves one owned item from the inventory into the garden. Returns the new item's id, or
+     * null if none are owned or the garden is full.
+     */
+    suspend fun place(itemKey: String): Long?
+
+    /** Moves a placed item to another square. False if that square is taken or not allowed. */
+    suspend fun move(placedId: Long, cell: GardenCell): Boolean
+
+    /** Takes an item out of the garden and puts it back in the inventory. */
+    suspend fun remove(placedId: Long)
 }
 
 interface JournalRepository {

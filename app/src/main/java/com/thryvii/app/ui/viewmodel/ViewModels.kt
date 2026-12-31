@@ -8,8 +8,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.thryvii.app.ThryviiApplication
 import com.thryvii.app.data.Catalog
+import com.thryvii.app.data.GardenCell
 import com.thryvii.app.data.model.CatalogItem
 import com.thryvii.app.data.model.JournalEntry
+import com.thryvii.app.data.model.PlacedItem
 import com.thryvii.app.data.model.Profile
 import com.thryvii.app.data.model.PurchaseResult
 import com.thryvii.app.data.model.Quest
@@ -124,6 +126,9 @@ class GardenViewModel(private val garden: GardenRepository) : ViewModel() {
     val ownedPlants: StateFlow<List<OwnedItem>> = ownedOf(Catalog.plants)
     val ownedDecorations: StateFlow<List<OwnedItem>> = ownedOf(Catalog.decorations)
 
+    val placed: StateFlow<List<PlacedItem>> =
+        garden.placed.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     private fun ownedOf(catalog: List<CatalogItem>): StateFlow<List<OwnedItem>> =
         garden.inventory
             .map { inventory ->
@@ -134,8 +139,17 @@ class GardenViewModel(private val garden: GardenRepository) : ViewModel() {
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun place(itemKey: String) {
-        viewModelScope.launch { garden.place(itemKey) }
+    /** [onResult] gets the new item's id, or null if there was no room for it. */
+    fun place(itemKey: String, onResult: (Long?) -> Unit) {
+        viewModelScope.launch { onResult(garden.place(itemKey)) }
+    }
+
+    fun move(placedId: Long, cell: GardenCell) {
+        viewModelScope.launch { garden.move(placedId, cell) }
+    }
+
+    fun remove(placedId: Long) {
+        viewModelScope.launch { garden.remove(placedId) }
     }
 }
 
