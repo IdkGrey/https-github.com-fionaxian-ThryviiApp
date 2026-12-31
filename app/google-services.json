@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "997148092698",
+    "project_id": "thryvii",
+    "storage_bucket": "thryvii.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:997148092698:android:b677dd5564140801ce64a3",
+        "android_client_info": {
+          "package_name": "com.thryvii.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCeKf5mk76oaRf8s9p5DnZzHsXw_VKRavM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
