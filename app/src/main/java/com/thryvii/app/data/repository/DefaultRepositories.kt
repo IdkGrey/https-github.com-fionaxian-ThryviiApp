@@ -9,11 +9,18 @@ import com.thryvii.app.data.model.Profile
 import com.thryvii.app.data.model.PurchaseResult
 import com.thryvii.app.data.model.Quest
 import com.thryvii.app.data.model.QuestStatus
+import com.thryvii.app.data.state.AppState
 import com.thryvii.app.data.state.AppStateStore
+import com.thryvii.app.data.state.SeedData
 import com.thryvii.app.data.state.update
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlin.random.Random
 
@@ -155,13 +162,26 @@ class DefaultJournalRepository(private val store: AppStateStore) : JournalReposi
     }
 }
 
-class DefaultQuestRepository(private val store: AppStateStore) : QuestRepository {
+class DefaultQuestRepository(
+    private val store: AppStateStore,
+    private val today: () -> String = ::currentDay
+) : QuestRepository {
+
+    // Checks the date regularly, so the list also resets if the app is open at midnight.
+    private val day: Flow<String> = flow {
+        while (true) {
+            emit(today())
+            delay(DAY_CHECK_MS)
+        }
+    }.distinctUntilChanged()
 
     override val quests: Flow<List<Quest>> =
-        store.state.map { it.quests }.distinctUntilChanged()
+        combine(store.state, day) { state, day -> state.withQuestsFor(day).quests }
+            .distinctUntilChanged()
 
     override suspend fun complete(questId: String): Boolean =
-        store.transact { s ->
+        store.transact { saved ->
+            val s = saved.withQuestsFor(today())
             val quest = s.quests.firstOrNull { it.id == questId }
             if (quest == null || quest.status == QuestStatus.COMPLETED) {
                 s to false
@@ -174,4 +194,14 @@ class DefaultQuestRepository(private val store: AppStateStore) : QuestRepository
                 ) to true
             }
         }
+
+    private companion object {
+        const val DAY_CHECK_MS = 10_000L
+    }
 }
+
+private fun AppState.withQuestsFor(day: String): AppState =
+    if (questDay == day) this else copy(quests = SeedData.quests, questDay = day)
+
+/** Today in the phone's time zone. */
+private fun currentDay(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

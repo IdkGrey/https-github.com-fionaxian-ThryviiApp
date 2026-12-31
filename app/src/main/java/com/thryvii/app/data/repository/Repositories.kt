@@ -71,9 +71,10 @@ interface JournalRepository {
     suspend fun add(entry: JournalEntry)
 }
 
+/** Quests start over at midnight, so each one can pay its reward once a day. */
 interface QuestRepository {
     val quests: Flow<List<Quest>>
 
-    /** Marks the quest complete and pays its coin reward. False if unknown or already done. */
+    /** Marks the quest complete and pays its coin reward. False if unknown or already done today. */
     suspend fun complete(questId: String): Boolean
 }

@@ -22,7 +22,9 @@ data class AppState(
     val placed: List<PlacedItem> = emptyList(),
     val nextPlacedId: Long = 1L,
     val journal: List<JournalEntry> = SeedData.journal,
-    val quests: List<Quest> = SeedData.quests
+    val quests: List<Quest> = SeedData.quests,
+    /** The day [quests] belong to, as yyyy-MM-dd. On any other day they start over. */
+    val questDay: String? = null
 ) {
     companion object {
         const val CURRENT_VERSION = 1
