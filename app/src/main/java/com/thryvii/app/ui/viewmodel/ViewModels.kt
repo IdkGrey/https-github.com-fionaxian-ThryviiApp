@@ -1,5 +1,6 @@
 package com.thryvii.app.ui.viewmodel
 
+import android.util.Patterns
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
@@ -9,8 +10,10 @@ import com.thryvii.app.ThryviiApplication
 import com.thryvii.app.data.Catalog
 import com.thryvii.app.data.model.CatalogItem
 import com.thryvii.app.data.model.JournalEntry
+import com.thryvii.app.data.model.Profile
 import com.thryvii.app.data.model.PurchaseResult
 import com.thryvii.app.data.model.Quest
+import com.thryvii.app.data.repository.AuthResult
 import com.thryvii.app.data.repository.GardenRepository
 import com.thryvii.app.data.repository.JournalRepository
 import com.thryvii.app.data.repository.QuestRepository
@@ -25,6 +28,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/** What the sign-up and login screens show while Firebase is checking, or after it says no. */
+data class AuthUiState(val isLoading: Boolean = false, val error: String? = null)
+
 /** Sign-in / onboarding. Shared by the whole nav graph (created once in ThryviiNavHost). */
 class SessionViewModel(private val repo: SessionRepository) : ViewModel() {
 
@@ -34,17 +40,59 @@ class SessionViewModel(private val repo: SessionRepository) : ViewModel() {
     // The email typed on the first sign-up screen, held until SIGN UP on the password screen.
     private var pendingEmail = ""
 
-    fun onEmailEntered(email: String) {
-        pendingEmail = email
+    private val mutableAuthUi = MutableStateFlow(AuthUiState())
+    val authUi: StateFlow<AuthUiState> = mutableAuthUi.asStateFlow()
+
+    /** Called when a sign-up or login screen opens, so an old error doesn't follow the user. */
+    fun clearAuthError() {
+        mutableAuthUi.value = mutableAuthUi.value.copy(error = null)
     }
 
-    fun signUp() {
-        viewModelScope.launch { repo.signUp(pendingEmail) }
+    /** Keeps the email for the password screen. Returns false (and shows why) if it isn't valid. */
+    fun onEmailEntered(email: String): Boolean {
+        if (!isValidEmail(email)) return showError(INVALID_EMAIL)
+        pendingEmail = email.trim()
+        clearAuthError()
+        return true
     }
 
-    fun signIn(usernameOrEmail: String) {
-        viewModelScope.launch { repo.signIn(usernameOrEmail) }
+    fun signUp(password: String, confirmPassword: String, onSuccess: (Profile) -> Unit) {
+        when {
+            password.length < MIN_PASSWORD_LENGTH ->
+                showError("Use at least $MIN_PASSWORD_LENGTH characters for your password.")
+            password != confirmPassword -> showError("The passwords don't match.")
+            else -> authenticate(onSuccess) { repo.signUp(pendingEmail, password) }
+        }
     }
+
+    fun signIn(email: String, password: String, onSuccess: (Profile) -> Unit) {
+        when {
+            !isValidEmail(email) -> showError(INVALID_EMAIL)
+            password.isEmpty() -> showError("Please enter your password.")
+            else -> authenticate(onSuccess) { repo.signIn(email, password) }
+        }
+    }
+
+    private fun authenticate(onSuccess: (Profile) -> Unit, call: suspend () -> AuthResult) {
+        if (mutableAuthUi.value.isLoading) return
+        mutableAuthUi.value = AuthUiState(isLoading = true)
+        viewModelScope.launch {
+            when (val result = call()) {
+                is AuthResult.Success -> {
+                    mutableAuthUi.value = AuthUiState()
+                    onSuccess(result.profile)
+                }
+                is AuthResult.Failure -> mutableAuthUi.value = AuthUiState(error = result.message)
+            }
+        }
+    }
+
+    private fun showError(message: String): Boolean {
+        mutableAuthUi.value = AuthUiState(error = message)
+        return false
+    }
+
+    private fun isValidEmail(email: String) = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
 
     fun saveGarden(gardenName: String, username: String, trackLocation: Boolean) {
         viewModelScope.launch { repo.saveGarden(gardenName, username, trackLocation) }
@@ -60,6 +108,11 @@ class SessionViewModel(private val repo: SessionRepository) : ViewModel() {
 
     fun signOut() {
         viewModelScope.launch { repo.signOut() }
+    }
+
+    private companion object {
+        const val MIN_PASSWORD_LENGTH = 6 // Firebase's own minimum
+        const val INVALID_EMAIL = "Please enter a valid email address."
     }
 }
 

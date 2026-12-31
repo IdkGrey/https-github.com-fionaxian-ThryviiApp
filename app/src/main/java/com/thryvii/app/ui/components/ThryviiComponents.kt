@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -15,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -39,10 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import com.thryvii.app.ui.theme.CardCream
 
-/**
- * Red, rounded, black-bordered call-to-action button — matches "CREATE ACCOUNT",
- * "CONTINUE" and "LOG IN" in the Figma design.
- */
+/** Main red button used across the app. */
 @Composable
 fun PrimaryActionButton(
     text: String,
@@ -51,10 +50,12 @@ fun PrimaryActionButton(
     fillWidth: Boolean = true,
     height: Dp = 49.dp,
     fontSize: TextUnit = 24.sp,
-    horizontalContentPadding: Dp = 0.dp
+    horizontalContentPadding: Dp = 0.dp,
+    enabled: Boolean = true
 ) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
             .height(height),
@@ -74,17 +75,15 @@ fun PrimaryActionButton(
     }
 }
 
-/**
- * Labeled input field — white background, black border, rounded corners — matches the
- * EMAIL / Username / PASSWORD fields in the Figma design.
- */
+/** Text field with a label above it. */
 @Composable
 fun LabeledField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    isPassword: Boolean = false
+    isPassword: Boolean = false,
+    keyboardType: KeyboardType = if (isPassword) KeyboardType.Password else KeyboardType.Text
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
@@ -107,6 +106,7 @@ fun LabeledField(
             } else {
                 VisualTransformation.None
             },
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = FieldBackgroundWhite,
                 unfocusedContainerColor = FieldBackgroundWhite,
@@ -118,11 +118,21 @@ fun LabeledField(
     }
 }
 
-/**
- * Fixed-size square icon+label card used for the game-screen quick-action buttons (the
- * right-side rail and the bottom action row on Main / Edit Garden). Uniform size regardless
- * of label length.
- */
+/** Red message under the sign-up and login fields. Takes no space when there is no error. */
+@Composable
+fun FormError(message: String?) {
+    if (message != null) {
+        Text(
+            text = message,
+            color = ButtonRed,
+            fontFamily = JuaFontFamily,
+            fontSize = 16.sp,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+    }
+}
+
+/** Square icon button with a label, used on the main garden screen. */
 @Composable
 fun SquareIconCard(
     iconRes: Int,

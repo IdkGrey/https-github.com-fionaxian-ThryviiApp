@@ -11,9 +11,7 @@ import com.thryvii.app.ui.drawableFor
 import com.thryvii.app.ui.keyFor
 import com.thryvii.app.data.model.JournalEntry as JournalEntryData
 
-// The journal screens work with Compose types (Offset, Color, Dp) and drawable ids. Saved data
-// uses plain numbers and string keys instead, so it can be written to disk. These two functions
-// convert between the two shapes.
+// Convert journal entries between the types the UI draws with and the plain ones that are saved.
 
 internal fun JournalEntryData.toUi(): JournalEntry = JournalEntry(
     title = title,

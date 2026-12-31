@@ -37,10 +37,7 @@ import com.thryvii.app.ui.theme.NoteBrown
 import com.thryvii.app.ui.theme.TextBlack
 
 /**
- * Maps 1:1 to the "Make Garden" frame in Figma (node 1:972).
- *
- * [onStartGardenClick] fires when "START MY GARDEN!" is tapped — the Figma file doesn't
- * specify what comes after this step yet, so it's left as an open callback for you to wire up.
+ * Make Garden screen (Figma node 1:972). Collects the garden name, username and location choice.
  */
 @Composable
 fun MakeGardenScreen(
@@ -57,7 +54,7 @@ fun MakeGardenScreen(
             .padding(24.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // Landscape illustration, exported from the Figma design.
+        // Garden illustration
         Box(
             modifier = Modifier
                 .weight(1f)

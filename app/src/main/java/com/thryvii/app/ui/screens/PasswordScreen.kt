@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,20 +25,21 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.thryvii.app.R
+import com.thryvii.app.ui.components.FormError
 import com.thryvii.app.ui.components.LabeledField
 import com.thryvii.app.ui.components.PrimaryActionButton
 import com.thryvii.app.ui.theme.BackgroundGreen
 import com.thryvii.app.ui.theme.CardCream
 
 /**
- * Maps 1:1 to the "Password" frame in Figma (node 1:941).
- *
- * [onSignUpClick] fires when "SIGN UP" is tapped — the Figma file doesn't specify what
- * comes after this step yet, so it's left as an open callback for you to wire up.
+ * Password screen (Figma node 1:941). Second step of sign-up. The button is disabled while
+ * [isLoading].
  */
 @Composable
 fun PasswordScreen(
-    onSignUpClick: () -> Unit = {}
+    isLoading: Boolean = false,
+    error: String? = null,
+    onSignUpClick: (password: String, confirmPassword: String) -> Unit = { _, _ -> }
 ) {
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
@@ -48,7 +51,7 @@ fun PasswordScreen(
             .padding(24.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // Character illustration, exported from the Figma design.
+        // Character illustration
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -71,7 +74,9 @@ fun PasswordScreen(
                 .padding(32.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.Center
             ) {
                 LabeledField(
@@ -87,10 +92,12 @@ fun PasswordScreen(
                     onValueChange = { confirmPassword = it },
                     isPassword = true
                 )
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(20.dp))
+                FormError(error)
                 PrimaryActionButton(
-                    text = "SIGN UP",
-                    onClick = onSignUpClick
+                    text = if (isLoading) "SIGNING UP..." else "SIGN UP",
+                    enabled = !isLoading,
+                    onClick = { onSignUpClick(password, confirmPassword) }
                 )
             }
         }

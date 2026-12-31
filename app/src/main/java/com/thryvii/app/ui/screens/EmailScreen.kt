@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,22 +23,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.thryvii.app.R
+import com.thryvii.app.ui.components.FormError
 import com.thryvii.app.ui.components.LabeledField
 import com.thryvii.app.ui.components.PrimaryActionButton
 import com.thryvii.app.ui.theme.BackgroundGreen
 import com.thryvii.app.ui.theme.CardCream
 
-/**
- * Maps 1:1 to the "Email" frame in Figma (node 1:931).
- *
- * [onContinueClick] fires when "CONTINUE" is tapped — the Figma file doesn't specify what
- * comes after this step yet, so it's left as an open callback for you to wire up (e.g. to a
- * "create password" screen).
- */
+/** Email screen (Figma node 1:931). First step of sign-up. */
 @Composable
 fun EmailScreen(
+    error: String? = null,
     onContinueClick: (email: String) -> Unit = {}
 ) {
     var email by remember { mutableStateOf("") }
@@ -48,7 +47,7 @@ fun EmailScreen(
             .padding(24.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // Character illustration, exported from the Figma design.
+        // Character illustration
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -71,15 +70,19 @@ fun EmailScreen(
                 .padding(32.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.Center
             ) {
                 LabeledField(
                     label = "EMAIL",
                     value = email,
-                    onValueChange = { email = it }
+                    onValueChange = { email = it },
+                    keyboardType = KeyboardType.Email
                 )
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(20.dp))
+                FormError(error)
                 PrimaryActionButton(
                     text = "CONTINUE",
                     onClick = { onContinueClick(email) }

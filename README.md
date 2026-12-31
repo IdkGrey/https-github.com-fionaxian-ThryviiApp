@@ -1,36 +1,36 @@
-# Thryvii — Android (Jetpack Compose)
+# Thryvii
 
-## What's wired up
+An Android journaling app where you grow a virtual garden. Write or draw in your journal,
+complete quests, and spend the coins you earn on plants and decorations.
 
-- **Welcome → Email**: tapping "CREATE ACCOUNT" navigates to the Email screen.
-- **Welcome → Sign In**: tapping "LOGIN" navigates to the Sign In screen.
+Built with Kotlin and Jetpack Compose, based on a Figma design.
 
-Navigation lives in `app/src/main/java/com/thryvii/app/navigation/ThryviiNavHost.kt`.
+## Features
 
-## Open it
+- Email and password accounts
+- Garden setup with a starter seed and avatar
+- Journal with writing and drawing entries
+- Weather and daily quests that pay coins
+- Shop with plants, decorations and mystery bags
 
-Open the `ThryviiApp` folder directly in Android Studio (Hedgehog or newer). It's a
-standard Gradle project — Android Studio will generate the Gradle wrapper and sync
-automatically on first open. No manual setup required beyond that.
+## Running the app
 
-## Known gaps to fill in
+1. Open the project in Android Studio.
+2. Set the Gradle JDK to 17 (Settings > Build, Execution, Deployment > Build Tools > Gradle).
+3. Sync, then run on a device or emulator with Android 7.0 or newer.
 
-1. **Character illustration & logo** — the Figma Dev Mode connection only exposes
-   image assets as temporary `localhost` URLs on your machine, which this generation
-   environment couldn't reach. Each screen has a placeholder `Box` marked
-   `// TODO: swap for Image(...)`. Export the artwork from Figma (select the layer →
-   `Shift+Ctrl/Cmd+E`), drop the PNGs into `app/src/main/res/drawable/`, and swap in
-   the `Image(painterResource(...))` calls.
-2. **"Jua" font** — the design uses Google's "Jua" font. This build falls back to the
-   device's built-in `sans-serif-rounded` (visually close) since downloading fonts
-   wasn't possible in this environment. See the comment at the top of
-   `ui/theme/Type.kt` for the two ways to swap in the real font.
-3. **Orientation** — the Figma frames are landscape (926×428), so `MainActivity` is
-   locked to landscape via the manifest. Remove `android:screenOrientation="landscape"`
-   if you want the app to rotate freely instead.
-4. **"CONTINUE" (Email) and "LOG IN" (Sign In)** — not covered by the original
-   request, so both are left as open callbacks (`onContinueClick`, `onLoginClick`) with
-   `TODO` comments in `ThryviiNavHost.kt` for you to wire up next.
-# https-github.com-fionaxian-ThryviiApp
-# https-github.com-fionaxian-ThryviiApp
-# https-github.com-fionaxian-ThryviiApp
+Accounts use Firebase. To run without a connection, set `USE_FIREBASE_LOGIN` to `false` in
+`AppConfig.kt`.
+
+## Project structure
+
+- `data/` - models, repositories and saved state
+- `di/` - builds the repositories
+- `navigation/` - routes between screens
+- `ui/` - screens, components, theme and view models
+
+## Not finished yet
+
+- Coins, garden, journal and quests are saved on the phone, not in the cloud.
+- Only the Hairstyle category has avatar options.
+- Visiting gardens, notifications and stickers use sample data.

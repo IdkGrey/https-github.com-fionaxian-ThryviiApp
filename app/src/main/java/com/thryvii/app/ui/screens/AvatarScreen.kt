@@ -51,7 +51,7 @@ private val categories = listOf(
     Category(R.drawable.tab_icon_accessory, "Accessory")
 )
 
-// Only "Hairstyle" has real exported option artwork so far.
+// Only Hairstyle has artwork so far.
 private val hairstyleOptions = listOf(
     R.drawable.hairstyle_option_curly,
     R.drawable.hairstyle_option_bob,
@@ -66,12 +66,8 @@ private val swatchColors = listOf(
 )
 
 /**
- * Maps 1:1 to the "Avatar" frame in Figma (node 1:990).
- *
- * Note: only the "Hairstyle" category has real exported option thumbnails so far (Shirt,
- * Pants, Shoes, Accessory show empty placeholder slots). Picking a hairstyle option doesn't
- * yet change the character preview artwork — that would need each option layered onto the
- * base character, which hasn't been exported/wired up yet.
+ * Avatar screen (Figma node 1:990). Only Hairstyle has options so far, and choosing one doesn't
+ * change the character preview yet.
  */
 @Composable
 fun AvatarScreen(
@@ -90,7 +86,7 @@ fun AvatarScreen(
             .padding(24.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // Character preview, exported from the Figma design.
+        // Character preview
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -190,8 +186,7 @@ fun AvatarScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Option thumbnails for the selected category — fills the remaining
-                // vertical space in the card so there's no dead gap at the bottom.
+                // Options for the selected category
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -221,7 +216,7 @@ fun AvatarScreen(
                             }
                         }
                     } else {
-                        // No exported option artwork yet for this category.
+                        // No artwork for this category yet.
                         (0 until 4).forEach {
                             Box(
                                 modifier = Modifier

@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
@@ -24,9 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thryvii.app.R
+import com.thryvii.app.ui.components.FormError
 import com.thryvii.app.ui.components.LabeledField
 import com.thryvii.app.ui.components.PrimaryActionButton
 import com.thryvii.app.ui.theme.BackgroundGreen
@@ -35,17 +39,14 @@ import com.thryvii.app.ui.theme.CardCream
 import com.thryvii.app.ui.theme.JuaFontFamily
 import com.thryvii.app.ui.theme.TextBlack
 
-/**
- * Maps 1:1 to the "Sign In" frame in Figma (node 1:955).
- *
- * [onLoginClick] fires when "LOG IN" is tapped — not specified in the request, so it's left
- * as an open callback (e.g. to validate credentials and navigate into the app).
- */
+/** Sign In screen (Figma node 1:955). The button is disabled while [isLoading]. */
 @Composable
 fun SignInScreen(
-    onLoginClick: (usernameOrEmail: String) -> Unit = {}
+    isLoading: Boolean = false,
+    error: String? = null,
+    onLoginClick: (email: String, password: String) -> Unit = { _, _ -> }
 ) {
-    var usernameOrEmail by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var rememberMe by remember { mutableStateOf(false) }
 
@@ -56,7 +57,7 @@ fun SignInScreen(
             .padding(24.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // Character illustration, exported from the Figma design.
+        // Character illustration
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -79,13 +80,16 @@ fun SignInScreen(
                 .padding(32.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.Center
             ) {
                 LabeledField(
-                    label = "Username or Email",
-                    value = usernameOrEmail,
-                    onValueChange = { usernameOrEmail = it }
+                    label = "EMAIL",
+                    value = email,
+                    onValueChange = { email = it },
+                    keyboardType = KeyboardType.Email
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 LabeledField(
@@ -110,10 +114,12 @@ fun SignInScreen(
                         color = TextBlack
                     )
                 }
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+                FormError(error)
                 PrimaryActionButton(
-                    text = "LOG IN",
-                    onClick = { onLoginClick(usernameOrEmail) }
+                    text = if (isLoading) "LOGGING IN..." else "LOG IN",
+                    enabled = !isLoading,
+                    onClick = { onLoginClick(email, password) }
                 )
             }
         }

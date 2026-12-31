@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
+import com.thryvii.app.AppConfig
 import com.thryvii.app.data.repository.DefaultGardenRepository
 import com.thryvii.app.data.repository.DefaultJournalRepository
 import com.thryvii.app.data.repository.DefaultQuestRepository
 import com.thryvii.app.data.repository.DefaultSessionRepository
 import com.thryvii.app.data.repository.DefaultWalletRepository
+import com.thryvii.app.data.repository.FirebaseSessionRepository
 import com.thryvii.app.data.repository.GardenRepository
 import com.thryvii.app.data.repository.JournalRepository
 import com.thryvii.app.data.repository.QuestRepository
@@ -27,8 +29,16 @@ import kotlinx.coroutines.SupervisorJob
  * Builds the repositories once for the whole process. This is the single place that decides
  * where data lives: set [persistToDisk] to false to keep everything in memory only (data is
  * then lost when the app is closed), which is handy for demos and tests.
+ *
+ * [AppConfig.USE_FIREBASE_LOGIN] decides whether login and profile live in Firebase or on the phone.
+ * Coins, garden, journal and quests are still stored on the phone and are not separated by
+ * account yet.
  */
-class AppContainer(context: Context, persistToDisk: Boolean = true) {
+class AppContainer(
+    context: Context,
+    persistToDisk: Boolean = true,
+    useFirebaseLogin: Boolean = AppConfig.USE_FIREBASE_LOGIN
+) {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -47,7 +57,8 @@ class AppContainer(context: Context, persistToDisk: Boolean = true) {
             InMemoryStateStore()
         }
 
-    val session: SessionRepository = DefaultSessionRepository(store)
+    val session: SessionRepository =
+        if (useFirebaseLogin) FirebaseSessionRepository() else DefaultSessionRepository(store)
     val wallet: WalletRepository = DefaultWalletRepository(store)
     val garden: GardenRepository = DefaultGardenRepository(store)
     val journal: JournalRepository = DefaultJournalRepository(store)

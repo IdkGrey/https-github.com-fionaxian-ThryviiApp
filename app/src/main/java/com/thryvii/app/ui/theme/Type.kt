@@ -7,8 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import com.thryvii.app.R
 
-// "Jua" — the rounded, playful Google Font used throughout the Figma design.
-// Bundled locally at res/font/jua_regular.ttf.
+// Jua (Google Fonts), bundled at res/font/jua_regular.ttf
 val JuaFontFamily = FontFamily(Font(R.font.jua_regular))
 
 val ThryviiTypography = Typography(

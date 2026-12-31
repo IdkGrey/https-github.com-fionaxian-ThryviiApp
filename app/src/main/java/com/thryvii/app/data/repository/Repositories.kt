@@ -10,14 +10,19 @@ import kotlinx.coroutines.flow.Flow
 /** Who is signed in and how far through onboarding they are. */
 data class SessionState(val loaded: Boolean, val profile: Profile?)
 
+/** Outcome of a sign-up or login attempt. [Failure.message] is ready to show to the user. */
+sealed interface AuthResult {
+    data class Success(val profile: Profile) : AuthResult
+    data class Failure(val message: String) : AuthResult
+}
+
 interface SessionRepository {
     val session: Flow<SessionState>
 
-    /** Mock auth: any email is accepted. Creates the profile if there isn't one yet. */
-    suspend fun signUp(email: String)
+    /** Creates an account and signs it in. */
+    suspend fun signUp(email: String, password: String): AuthResult
 
-    /** Mock auth: any username/email and password are accepted. */
-    suspend fun signIn(usernameOrEmail: String)
+    suspend fun signIn(email: String, password: String): AuthResult
 
     suspend fun saveGarden(gardenName: String, username: String, trackLocation: Boolean)
     suspend fun saveStarterSeed(seed: String)

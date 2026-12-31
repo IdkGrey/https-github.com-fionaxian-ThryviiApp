@@ -132,20 +132,10 @@ import com.thryvii.app.ui.viewmodel.ShopViewModel
 import com.thryvii.app.ui.viewmodel.rememberViewModelFactory
 
 /**
- * Main / home screen (Figma nodes 1:1082 "Main" and 1:1260 "Edit" - the two share the exact
- * same background and top bar in the real design, so "Edit" is implemented here as a toggled
- * mode on Main rather than a separate screen).
- *
- * Three visual states, all crossfaded:
- *  - Normal: plain background, Weather/Journal/Quote rail.
- *  - Edit mode (Edit Garden pressed): grid-overlay background, Decorate/Plant rail, Edit
- *    Garden button highlighted peach.
- *  - Watering can selected (tapped while in edit mode): background swaps to the
- *    highlighted-watering-can art, rail swaps to Move/Delete.
- *
- * The watering-can tap target is an approximate hotspot over its position in the background
- * art - it lives inside the same scaled/shifted layer as the image so it tracks the art, but
- * the exact position may need a nudge once you've tried it on-device.
+ * Main garden screen (Figma nodes 1:1082 "Main" and 1:1260 "Edit"). Both frames share a background
+ * and top bar, so Edit is a mode on this screen, not its own route. Selecting the watering can in
+ * edit mode swaps the background and shows Move/Delete. The watering can's tap target is a hotspot
+ * placed over the background art and moves with it.
  */
 @Composable
 fun MainScreen(
@@ -155,7 +145,6 @@ fun MainScreen(
 ) {
     val density = LocalDensity.current
 
-    // Data comes from the repositories through ViewModels instead of being hard-coded here.
     val viewModelFactory = rememberViewModelFactory()
     val shopViewModel: ShopViewModel = viewModel(factory = viewModelFactory)
     val gardenViewModel: GardenViewModel = viewModel(factory = viewModelFactory)
@@ -184,11 +173,8 @@ fun MainScreen(
     var showSettingsPanel by remember { mutableStateOf(false) }
     var visitTarget by remember { mutableStateOf<VisitTarget?>(null) }
 
-    // "Traveling to garden..." / "Returning to garden..." transition - a brown full-screen
-    // overlay with an animated "..." shown whenever a Visit or Leave action is about to swap
-    // screens. The actual state change (setting/clearing visitTarget) is deferred until the
-    // animated hold finishes, via startTravelTransition below; the overlay then fades out
-    // (rather than disappearing instantly) to reveal the already-swapped screen underneath.
+    // Travel overlay shown while a visit starts or ends. visitTarget changes only after the
+    // animation, then the overlay fades out over the new screen.
     var isTraveling by remember { mutableStateOf(false) }
     var showTravelOverlay by remember { mutableStateOf(false) }
     var pendingTravelAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -198,7 +184,7 @@ fun MainScreen(
     LaunchedEffect(isTraveling) {
         if (isTraveling) {
             travelDotCount = 1
-            // ~2 seconds of animated "..." before swapping screens underneath the overlay.
+            // About 2 seconds of animated dots before the screens swap.
             val stepMs = 330L
             val steps = 6
             repeat(steps) {
@@ -208,7 +194,6 @@ fun MainScreen(
             pendingTravelAction?.invoke()
             pendingTravelAction = null
             isTraveling = false
-            // Reveal the new screen with a fade instead of an instant cut.
             showTravelOverlay = false
         }
     }
@@ -234,16 +219,9 @@ fun MainScreen(
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
-        // Background is scaled up slightly and nudged upward (then clipped) so the sprout
-        // plot reads as the focal point instead of sitting low in the frame on tall screens.
-        // The watering-can hotspot lives inside this same transformed layer so its tap
-        // target tracks the art through the scale/shift.
-        //
-        // The scale has to be large enough to cover the upward shift on every side, or the
-        // image pulls away from the bottom edge and exposes the app theme's plain green
-        // windowBackground underneath as a strip - which is exactly what was happening at
-        // 1.22x/-70dp on this screen's actual height. 1.4x/-55dp keeps a comfortable safety
-        // margin so the art always fully covers the box regardless of the exact device height.
+        // Scaled up and shifted so the sprout plot is the focal point. The scale must be large
+        // enough to cover the shift, or the green window background shows along the bottom edge.
+        // The watering can hotspot is inside this layer so it stays aligned with the art.
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
             Box(
                 modifier = Modifier
@@ -263,7 +241,7 @@ fun MainScreen(
                     )
                 }
 
-                // Approximate hotspot over the watering can - only active in edit mode.
+                // Watering can hotspot, edit mode only.
                 if (isEditMode) {
                     Box(
                         modifier = Modifier
@@ -275,12 +253,10 @@ fun MainScreen(
             }
         }
 
-        // Everything below is foreground UI, inset from the camera cutout (left edge) and the
-        // status bar / battery-wifi-time area (top edge) so nothing sits under or crosses
-        // them - the background layer above stays edge-to-edge on purpose.
+        // Foreground UI is inset from the cutout and status bar. The background stays edge to edge.
         Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
 
-        // Top-left: garden name pill + notification bell, side by side
+        // Top left: garden name and notification bell
         Row(
             modifier = Modifier.align(Alignment.TopStart).padding(20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -337,7 +313,7 @@ fun MainScreen(
             }
         }
 
-        // Top-right currency badge
+        // Top right: coins
         PriceTag(
             price = coins,
             modifier = Modifier
@@ -349,8 +325,7 @@ fun MainScreen(
             verticalPadding = 8.dp
         )
 
-        // Right side rail: Weather/Journal/Quote normally, Decorate/Plant while editing,
-        // Move/Delete while the watering can is selected. Crossfades between all three.
+        // Right rail: depends on normal, edit or watering can mode
         Box(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 40.dp)) {
             Crossfade(
                 targetState = Pair(isEditMode, isWateringCanSelected),
@@ -399,8 +374,7 @@ fun MainScreen(
             }
         }
 
-        // Bottom-center: Shop / Quests / Edit Garden / Visit - uniform squares, close together.
-        // Edit Garden highlights peach while active, matching the Figma "Edit" state.
+        // Bottom row: Shop, Quests, Edit Garden, Visit. Edit Garden turns peach while active.
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -439,9 +413,8 @@ fun MainScreen(
 
         }
 
-        // "Quote of the Day" modal - matches Figma node 1:1197 (dims the screen, centers a card).
-        // Kept outside the safe-drawing-inset wrapper above so its scrim dims the WHOLE phone
-        // (camera cutout and status/gesture bars included), not just the inset content area.
+        // Quote of the Day (Figma node 1:1197). Outside the inset wrapper so the scrim covers the
+        // whole screen.
         if (showQuoteDialog) {
             QuoteOfTheDayDialog(
                 onDismiss = { showQuoteDialog = false },
@@ -452,23 +425,17 @@ fun MainScreen(
             )
         }
 
-        // "Save Quote" confirmation modal - matches Figma node 1:1137
+        // Save Quote (Figma node 1:1137)
         if (showSaveQuoteDialog) {
             SaveQuoteDialog(onDismiss = { showSaveQuoteDialog = false })
         }
 
-        // "Weather" modal - matches Figma node 1:2041
+        // Weather (Figma node 1:2041)
         if (showWeatherDialog) {
             WeatherDialog(onDismiss = { showWeatherDialog = false })
         }
 
-        // "Settings" panel - matches the real Figma "Settings" frame: tapping the hamburger
-        // menu dims the whole screen and slides a left-anchored panel over it (profile photo +
-        // name/location, then Avatar/Smart Watch Connection/Settings/Help Center rows), rather
-        // than navigating to a separate full page. The scrim and the panel are two independent
-        // AnimatedVisibility blocks (both stable APIs, not the experimental nested variant) so
-        // the scrim fades while the panel slides in/out from the left edge, instead of either
-        // one appearing/disappearing instantly.
+        // Settings. The scrim and panel animate separately so one fades while the other slides.
         AnimatedVisibility(
             visible = showSettingsPanel,
             enter = fadeIn(animationSpec = tween(300)),
@@ -502,9 +469,7 @@ fun MainScreen(
             )
         }
 
-        // "Shop" screen - matches Figma node 1:1410 "Shop Mystery Bags". Covers the whole
-        // screen (not a scrim dialog like the ones above) since the real design is its own
-        // full page with a green header/tab bar and a peach content area.
+        // Shop (Figma node 1:1410)
         if (showShopScreen) {
             ShopScreen(
                 coins = coins,
@@ -515,9 +480,7 @@ fun MainScreen(
             )
         }
 
-        // "Notifications" screen - matches the real Figma "Notifications" frame. Full-screen
-        // like Shop, with a New Notifications column (fixed) and a Past Notifications column
-        // (scrollable) side by side, divided by a vertical line.
+        // Notifications
         if (showNotificationsScreen) {
             NotificationsScreen(
                 onClose = { showNotificationsScreen = false },
@@ -529,9 +492,7 @@ fun MainScreen(
             )
         }
 
-        // "Visit Gardens" screen - matches the real Figma "Visit Gardens" frame. Same
-        // full-screen two-column pattern as Notifications: "This Week's Showcase" (fixed)
-        // and "Other Gardens" (scrollable) side by side, divided by a vertical line.
+        // Visit Gardens
         if (showVisitGardensScreen) {
             VisitGardensScreen(
                 onClose = { showVisitGardensScreen = false },
@@ -543,9 +504,7 @@ fun MainScreen(
             )
         }
 
-        // "Quests" screen - matches the real Figma "Quests" frame. Same full-screen
-        // two-column pattern as Notifications/Visit Gardens: "Weather Special Quests"
-        // (fixed) and "Daily Quests" (scrollable) side by side, divided by a vertical line.
+        // Quests
         if (showQuestsScreen) {
             QuestsScreen(
                 weatherQuests = quests.filter { it.group == QuestGroup.WEATHER },
@@ -554,10 +513,7 @@ fun MainScreen(
             )
         }
 
-        // "Journal" screen - matches the real Figma "Journal" frame. Unlike the other full
-        // screens, this one is authored upright in Figma (no page-level rotation), so its
-        // coordinates map directly: a peach page background, a centered "MY JOURNAL" title
-        // pill, a fixed stack of recent-entry cards, and a floating "CREATE NEW" button.
+        // Journal
         if (showJournalScreen) {
             JournalScreen(
                 entries = journalEntries,
@@ -574,7 +530,7 @@ fun MainScreen(
             )
         }
 
-        // "Add Decoration" screen - matches the real Figma "Add Decoration" frame.
+        // Add Decoration
         if (showAddDecorationScreen) {
             AddItemScreen(
                 title = "Select Decoration to Add:",
@@ -586,7 +542,7 @@ fun MainScreen(
             )
         }
 
-        // "Add Plant" screen - matches the real Figma "Add Plant" frame.
+        // Add Plant
         if (showAddPlantScreen) {
             AddItemScreen(
                 title = "Select Plant to Add:",
@@ -598,10 +554,8 @@ fun MainScreen(
             )
         }
 
-        // "Visiting a Garden" screen - overlays whichever of Notifications/Visit Gardens the
-        // visit was launched from (that screen is still open underneath, just covered). Leave
-        // clears visitTarget AND closes whichever list screen is underneath, so it always lands
-        // back on the plain main garden screen rather than back on that list.
+        // Visiting a garden. Covers the list it was opened from. Leaving closes both and returns to
+        // the main garden.
         val currentVisitTarget = visitTarget
         if (currentVisitTarget != null) {
             VisitingGardenScreen(
@@ -616,10 +570,7 @@ fun MainScreen(
             )
         }
 
-        // "Traveling to garden..." / "Returning to garden..." overlay - rendered last so it
-        // covers whichever screen is currently up (Notifications/Visit Gardens/the visiting
-        // screen itself), including the camera cutout and status/gesture bar areas. It fades
-        // out (rather than vanishing instantly) once the destination screen is ready underneath.
+        // Travel overlay. Drawn last so it covers every other screen.
         AnimatedVisibility(
             visible = showTravelOverlay,
             modifier = Modifier.fillMaxSize(),
@@ -655,7 +606,7 @@ private fun WeatherDialog(onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .widthIn(max = 220.dp)
-                .clickable { } // no-op click - blocks taps inside the card from reaching the scrim below
+                .clickable { } // keeps taps from reaching the scrim
                 .clip(RoundedCornerShape(10.dp))
                 .background(CardCream)
                 .padding(18.dp),
@@ -710,7 +661,7 @@ private fun QuoteOfTheDayDialog(
         Column(
             modifier = Modifier
                 .widthIn(max = 260.dp)
-                .clickable { } // no-op click - blocks taps inside the card from reaching the scrim below
+                .clickable { } // keeps taps from reaching the scrim
                 .clip(RoundedCornerShape(10.dp))
                 .background(CardCream)
                 .padding(16.dp),
@@ -730,10 +681,8 @@ private fun QuoteOfTheDayDialog(
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
-            // Real exported quote art (texture + text + attribution baked in from Figma).
-            // Height is capped directly (not derived from aspectRatio) since this app's
-            // viewport is short in landscape - a width-driven aspect ratio made this image
-            // taller than the screen and pushed the title/button off both edges.
+            // Height is set directly because the screen is short in landscape. Sizing by width
+            // pushed the title and button off screen.
             Image(
                 painter = painterResource(R.drawable.quote_card_art),
                 contentDescription = "Quote of the day",
@@ -768,7 +717,7 @@ private fun SaveQuoteDialog(onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.6f)
-                .clickable { } // no-op click - blocks taps inside the card from reaching the scrim below
+                .clickable { } // keeps taps from reaching the scrim
                 .clip(RoundedCornerShape(10.dp))
                 .background(CardCream)
                 .padding(14.dp),
@@ -788,8 +737,7 @@ private fun SaveQuoteDialog(onDismiss: () -> Unit) {
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
-            // Height capped directly for the same reason as the Quote of the Day dialog -
-            // see the comment there.
+            // Height is set directly, as in the quote dialog.
             Image(
                 painter = painterResource(R.drawable.quote_card_art),
                 contentDescription = "Saved quote",
@@ -804,12 +752,8 @@ private fun SaveQuoteDialog(onDismiss: () -> Unit) {
 }
 
 /**
- * "Settings" panel - matches the real Figma "Settings" frame (a dimmed main screen with a
- * left-anchored panel sliding over it, not a separate full page). The panel's cream background
- * fills all the way to the phone's true left/top/bottom edges (same "let the color reach the
- * edge" treatment as the Shop screen); only its content is inset from the camera cutout and
- * status/gesture bars. The scrim (fade) and this panel's slide-in/out are handled by the two
- * sibling AnimatedVisibility blocks at the call site - this composable is just the panel itself.
+ * Settings panel. The cream background reaches the screen edges and only the content is inset. The
+ * caller handles the scrim and slide animation.
  */
 @Composable
 private fun SettingsPanel(
@@ -824,7 +768,7 @@ private fun SettingsPanel(
                 .fillMaxWidth(0.526f)
                 .shadow(8.dp)
                 .background(CardCream)
-                .clickable(enabled = false) {} // no-op click - blocks taps inside the panel from reaching the scrim below
+                .clickable(enabled = false) {} // keeps taps from reaching the scrim
         ) {
             Column(
                 modifier = Modifier
@@ -836,7 +780,7 @@ private fun SettingsPanel(
                     )
                     .padding(horizontal = 24.dp, vertical = 20.dp)
             ) {
-                // Close X - top-right of the panel
+                // Close button
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "✕",
@@ -849,7 +793,7 @@ private fun SettingsPanel(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Profile photo + username + location
+                // Profile photo, username and location
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -889,10 +833,7 @@ private fun SettingsPanel(
         }
 }
 
-/**
- * One icon+label row inside the Settings panel (Avatar / Smart Watch Connection / etc). The
- * whole row's background darkens slightly on mouse hover.
- */
+/** One row in the Settings panel. Darkens on hover. */
 @Composable
 private fun SettingsRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -927,21 +868,14 @@ private fun SettingsRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     }
 }
 
-/**
- * Categories on the Shop screen (Figma node 1:1410 "Shop Mystery Bags"). Only Mystery Bags is
- * populated for now - Plants and Decorations are stubbed with a "Coming soon" placeholder.
- */
+/** Tabs on the Shop screen. */
 private enum class ShopTab(val label: String) {
     MYSTERY_BAGS("Mystery Bags"),
     PLANTS("Plants"),
     DECORATIONS("Decorations")
 }
 
-/**
- * "Shop" screen - matches Figma node 1:1410 "Shop Mystery Bags". Unlike Quote/Weather/Save,
- * this is a full page in the real design (its own green header + red tab bar + peach content
- * area) rather than a small centered card, so it's rendered as an opaque full-screen overlay.
- */
+/** Shop screen (Figma node 1:1410). Full page with mystery bags, plants and decorations. */
 @Composable
 private fun ShopScreen(
     coins: Int,
@@ -950,7 +884,7 @@ private fun ShopScreen(
     onDismissMessage: () -> Unit,
     onClose: () -> Unit
 ) {
-    // The purchase result ("You got Rose! ...", "Not enough coins yet") clears itself.
+    // Purchase messages clear themselves.
     LaunchedEffect(message) {
         if (message != null) {
             delay(2200)
@@ -960,12 +894,10 @@ private fun ShopScreen(
 
     var selectedTab by remember { mutableStateOf(ShopTab.MYSTERY_BAGS) }
 
-    // No safe-drawing inset anywhere in this screen - the green header, red tabs, and peach
-    // content all fill edge-to-edge with no padding, so there's no gap anywhere for the green
-    // background behind them to show through as a strip.
+    // No insets here, so the header, tabs and content fill the screen edge to edge.
     Box(modifier = Modifier.fillMaxSize().background(BackgroundGreen)) {
     Column(modifier = Modifier.fillMaxSize()) {
-        // Header: coin badge, "SHOP" title, close X
+        // Header
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1036,9 +968,7 @@ private fun ShopScreen(
         ) {
             when (selectedTab) {
                 ShopTab.MYSTERY_BAGS -> {
-                    // Same grid (7 columns, 6dp spacing, 40dp side padding) and same card size
-                    // as Plants/Decorations, so all 3 tabs' boxes line up identically - just with
-                    // only 4 items, so they land in the first row's first 4 slots.
+                    // Same grid and card size on all three tabs so the cards line up.
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(7),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1061,10 +991,7 @@ private fun ShopScreen(
                                     cardWidth = 106.dp,
                                     cardHeight = 140.dp,
                                     cardPadding = 8.dp,
-                                    // Mystery Bags keeps its own confirmed border colors
-                                    // (NoteBrown, the defaults) - only the size/spacing/grid
-                                    // position matches Plants/Decorations, not their black/gray
-                                    // borders.
+                                    // Brown borders here, black and gray on the other tabs.
                                     iconSize = 68.dp,
                                     labelFontSize = 15.sp,
                                     labelBoxHeight = 22.dp,
@@ -1081,12 +1008,7 @@ private fun ShopScreen(
                     }
                 }
                 ShopTab.PLANTS -> {
-                    // Matches the real "Shop Plants" Figma frame: a 7-column x 3-row (21 slot)
-                    // grid that scrolls vertically, item cards ~109x143px with a black 1px
-                    // border (not the Mystery Bag cards' brown), and a price pill with a gray
-                    // #9A9A9A border instead of brown. Fixed(7), not Adaptive, so it's always
-                    // exactly 7 per row. Extra side padding (on top of the content area's own
-                    // 16dp) keeps slots off the screen edges.
+                    // Always 7 per row. The side padding keeps cards off the screen edges.
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(7),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1126,10 +1048,7 @@ private fun ShopScreen(
                     }
                 }
                 ShopTab.DECORATIONS -> {
-                    // Matches the real "Shop Decorations" Figma frame (Frame 4): the same
-                    // 7-column x 3-row scrollable grid and card style as Plants. Only 17 of the
-                    // 21 items have arrived so far (the last row's final 4 columns weren't in
-                    // the CSS/image set yet), so those render as empty placeholder cards.
+                    // Same grid as Plants. Empty slots fill out the last row.
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(7),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1198,11 +1117,7 @@ private fun ShopScreen(
     }
 }
 
-/**
- * One purchasable item card on the Shop screen - label, bag art, and a coin-and-price tag.
- * Fixed width AND height so every card lines up the same regardless of label length or
- * image proportions.
- */
+/** One item in the shop. Fixed size so cards line up whatever the label or image. */
 @Composable
 private fun MysteryBagCard(
     iconRes: Int,
@@ -1271,9 +1186,7 @@ private fun MysteryBagCard(
 }
 
 /**
- * A coin icon and the price number together inside one rounded pill (not just the number).
- * Sizing is parameterized so the same composable works full-size on the Mystery Bag cards and
- * shrunk down on the dense Plants grid.
+ * Coin icon and price in one pill. Sizes are parameters because plant cards use a smaller one.
  */
 @Composable
 private fun PriceTag(
@@ -1310,23 +1223,11 @@ private fun PriceTag(
     }
 }
 
-/**
- * The 21 Plants shop slots (7x3 grid), in Figma/attachment order. `null` marks a slot whose
- * artwork hasn't been provided yet - only 16 of the 21 plant images have arrived so far, so the
- * last 5 render as empty placeholder cards until the rest come in.
- */
-/**
- * The Decorations shop's 21 grid slots (same 7x3 layout as Plants), matching the real
- * "Shop Decorations" Figma frame. Only 17 of the 21 items have arrived so far - the last
- * row's final 4 columns are still `null` placeholders until that artwork comes in.
- */
+/** 17 decorations plus 4 empty slots to fill the 7x3 grid. */
 private val decorationShopItems: List<CatalogItem?> = Catalog.decorations + List(4) { null }
 
 /**
- * One entry in a notification list: the sender/action text plus which icon to show, plus the
- * garden name + username that VISIT should open (SillyDog283 matches their real "Little
- * Garden" entry in the Visit Gardens list; the rest are made-up garden names for senders who
- * don't otherwise appear in this app, same spirit as the made-up Journal prompts).
+ * One notification, and the garden that VISIT opens. The senders and gardens are sample data.
  */
 private data class NotificationItem(
     val iconRes: Int,
@@ -1335,10 +1236,7 @@ private data class NotificationItem(
     val username: String
 )
 
-/**
- * Matches the real Figma "Notifications" frame: 2 unread items shown as-is, plus 4 older ones
- * (order taken from the design's own top-to-bottom stacking within each section).
- */
+/** Sample notifications, in the order used in Figma. */
 private val newNotifications = listOf(
     NotificationItem(R.drawable.notif_heart, "SillyDog283 sent a heart to your garden!", "Little Garden", "SillyDog283"),
     NotificationItem(R.drawable.notif_tulip, "MerryMarina sent a Tulip to your garden!", "Marina's Meadow", "MerryMarina")
@@ -1351,17 +1249,12 @@ private val pastNotifications = listOf(
     NotificationItem(R.drawable.notif_star, "RacoonDog817 sent a star to your garden!", "Raccoon Ridge", "RacoonDog817")
 )
 
-/**
- * "Notifications" screen - matches the real Figma "Notifications" frame. Full-screen like Shop,
- * with a "New Notifications" column (fixed, doesn't scroll) and a "Past Notifications" column
- * (scrollable - the CSS gives only that side `overflow-y: scroll`) side by side, divided by a
- * vertical line, matching the design's own two labeled sections.
- */
+/** Notifications screen: new on the left, past on the right. */
 @Composable
 private fun NotificationsScreen(onClose: () -> Unit, onVisit: (NotificationItem) -> Unit) {
     Box(modifier = Modifier.fillMaxSize().background(CardCream)) {
     Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        // Header: "NOTIFICATION" title, close X
+        // Header
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1384,8 +1277,7 @@ private fun NotificationsScreen(onClose: () -> Unit, onVisit: (NotificationItem)
         }
 
         Row(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 28.dp, vertical = 8.dp)) {
-            // New Notifications (left column) - now scrollable so extra items can be revealed
-            // by scrolling instead of needing to fit on screen.
+            // New notifications
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Text(
                     text = "New Notifications",
@@ -1410,7 +1302,7 @@ private fun NotificationsScreen(onClose: () -> Unit, onVisit: (NotificationItem)
                     .background(Color.Black)
             )
 
-            // Past Notifications (right column) - scrollable, matches CSS's overflow-y: scroll.
+            // Past notifications
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Text(
                     text = "Past Notifications",
@@ -1428,11 +1320,7 @@ private fun NotificationsScreen(onClose: () -> Unit, onVisit: (NotificationItem)
     }
 }
 
-/**
- * One notification row: icon, sender/action text, and a "VISIT" button - matches the real
- * Figma card (peach background, drop shadow, red VISIT pill) scaled down to fit a half-width
- * column instead of the design's near-full-width card.
- */
+/** One notification row with a VISIT button. */
 @Composable
 private fun NotificationCard(item: NotificationItem, onVisit: (NotificationItem) -> Unit) {
     Row(
@@ -1476,10 +1364,7 @@ private fun NotificationCard(item: NotificationItem, onVisit: (NotificationItem)
     }
 }
 
-/**
- * One garden entry: circular avatar, garden name, owner username, and a "VISIT" button -
- * matches the real Figma "Visit Gardens" card layout.
- */
+/** One garden in the Visit Gardens list. */
 private data class VisitGardenItem(val avatarRes: Int, val gardenName: String, val username: String)
 
 private val thisWeeksShowcase = listOf(
@@ -1496,11 +1381,7 @@ private val otherGardens = listOf(
     VisitGardenItem(R.drawable.avatar_plant_city, "Plant City", "BookWorm91")
 )
 
-/**
- * "Visit Gardens" screen - matches the real Figma "Visit Gardens" frame. Full-screen like
- * Notifications, with a This Week's Showcase column (fixed) and an Other Gardens column
- * (scrollable) side by side, divided by a vertical line.
- */
+/** Visit Gardens screen: this week's showcase on the left, other gardens on the right. */
 @Composable
 private fun VisitGardensScreen(onClose: () -> Unit, onVisit: (VisitGardenItem) -> Unit) {
     Box(
@@ -1531,8 +1412,7 @@ private fun VisitGardensScreen(onClose: () -> Unit, onVisit: (VisitGardenItem) -
         }
 
         Row(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 28.dp, vertical = 8.dp)) {
-            // This Week's Showcase (left column) - now scrollable so extra items can be
-            // revealed by scrolling instead of needing to fit on screen.
+            // This week's showcase
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Text(
                     text = "This Week's Showcase",
@@ -1557,7 +1437,7 @@ private fun VisitGardensScreen(onClose: () -> Unit, onVisit: (VisitGardenItem) -
                     .background(Color.Black)
             )
 
-            // Other Gardens (right column) - scrollable, matches CSS's overflow-y: scroll.
+            // Other gardens
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Text(
                     text = "Other Gardens",
@@ -1575,11 +1455,7 @@ private fun VisitGardensScreen(onClose: () -> Unit, onVisit: (VisitGardenItem) -
     }
 }
 
-/**
- * One garden row: circular avatar, garden name + username, and a "VISIT" button - matches the
- * real Figma card (peach background, red VISIT pill) scaled down to fit a half-width column
- * instead of the design's near-full-width card.
- */
+/** One garden row with a VISIT button. */
 @Composable
 private fun GardenCard(item: VisitGardenItem, onVisit: (VisitGardenItem) -> Unit) {
     Row(
@@ -1590,8 +1466,7 @@ private fun GardenCard(item: VisitGardenItem, onVisit: (VisitGardenItem) -> Unit
             .padding(horizontal = 12.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Bigger circular frame with its own background so a face isn't cropped small/high -
-        // the avatar image is centered and scaled to fill the frame rather than tightly cropped.
+        // The avatar is scaled to fit inside a larger circle so faces aren't cropped.
         Box(
             modifier = Modifier
                 .size(60.dp)
@@ -1643,12 +1518,7 @@ private fun GardenCard(item: VisitGardenItem, onVisit: (VisitGardenItem) -> Unit
     }
 }
 
-/**
- * "Quests" screen - matches the real Figma "Quests" frame. Full-screen like Notifications/
- * Visit Gardens, with a Weather Special Quests column (fixed) and a Daily Quests column
- * (scrollable) side by side, divided by a vertical line. The Figma title uses a bigger
- * 32sp treatment than the other screens' 26sp headers, so that's kept as given.
- */
+/** Quests screen: weather quests on the left, daily quests on the right. */
 @Composable
 private fun QuestsScreen(
     weatherQuests: List<Quest>,
@@ -1683,8 +1553,7 @@ private fun QuestsScreen(
         }
 
         Row(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 28.dp, vertical = 8.dp)) {
-            // Weather Special Quests (left column) - now scrollable so extra items can be
-            // revealed by scrolling instead of needing to fit on screen.
+            // Weather quests
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Text(
                     text = "Weather Special Quests",
@@ -1709,7 +1578,7 @@ private fun QuestsScreen(
                     .background(Color.Black)
             )
 
-            // Daily Quests (right column) - scrollable, matches CSS's overflow-y: scroll.
+            // Daily quests
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Text(
                     text = "Daily Quests",
@@ -1727,13 +1596,7 @@ private fun QuestsScreen(
     }
 }
 
-/**
- * One quest row: icon, task text (+ optional progress line), and a status control on the
- * right - a red "START" pill for not-yet-started quests, plain colored text for in-progress
- * ("IN PROGRESS", red) and completed ("COMPLETE", green) ones. The card itself is peach with
- * no border for active quests, matching the CSS's completed-quest card which drops the peach
- * fill for a plain black-bordered outline instead.
- */
+/** One quest row with its status. Completed quests have an outline instead of the peach fill. */
 @Composable
 private fun QuestCard(item: Quest) {
     val isCompleted = item.status == QuestStatus.COMPLETED
@@ -1813,18 +1676,12 @@ private fun QuestCard(item: Quest) {
     }
 }
 
-/** Which screen a garden visit was launched from, so the Leave button can return there. */
 /** One selectable option on the Add Decoration / Add Plant screens, with how many are owned. */
 private data class AddItemOption(val key: String, val iconRes: Int, val label: String, val owned: Int)
 
 /**
- * Shared implementation of the "Add Decoration" and "Add Plant" screens - matches the real
- * Figma frames, which are identical apart from their title, item list, confirm-button label,
- * and the owned-count badge's border color (`#73593B` NoteBrown for decorations, `#9A9A9A`
- * PriceBorderGray for plants). Tap an item to select it, then the confirm button (only enabled
- * once something is selected) closes back to the Edit Garden screen underneath - there's no
- * real garden-placement/inventory system behind this yet, so it's a placeholder confirm action
- * for now, same spirit as this app's other confirm buttons.
+ * Shared by the Add Decoration and Add Plant screens, which differ only in title, items, button
+ * label and badge color. Select an item, then confirm to place it in the garden.
  */
 @Composable
 private fun AddItemScreen(
@@ -1840,7 +1697,7 @@ private fun AddItemScreen(
     Box(modifier = Modifier.fillMaxSize().background(SelectedPeach)) {
         Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Header: title left, X close right - same header padding as Shop's.
+                // Header
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1862,9 +1719,7 @@ private fun AddItemScreen(
                     )
                 }
 
-                // Item grid - same 7-column grid, spacing, side padding, and card size
-                // (106x140) as the Shop screen's grids, so this lines up identically; it just
-                // starts a handful of items from the left instead of filling all 7 columns.
+                // Same grid and card size as the Shop.
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(7),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1888,7 +1743,7 @@ private fun AddItemScreen(
                 }
             }
 
-            // Confirm button - bottom-right, per the real Figma frame.
+            // Confirm button
             val canConfirm = selectedIndex != null
             Box(
                 modifier = Modifier
@@ -1922,13 +1777,7 @@ private fun AddItemScreen(
     }
 }
 
-/**
- * One item card on the Add Decoration / Add Plant screens: name, image, and an owned-count
- * badge - same 106x140 card size as the Shop screen's `MysteryBagCard` (just its own layout,
- * since the badge here is an owned-count "xN", not a coin price). Tapping it selects it
- * (cream -> peach with a red border), matching this app's usual selected-state treatment
- * elsewhere since the real CSS is a static mock with no selected state shown.
- */
+/** One owned item with its count. Turns peach with a red border when selected. */
 @Composable
 private fun AddItemCard(
     item: AddItemOption,
@@ -1992,14 +1841,13 @@ private fun AddItemCard(
 
 private enum class VisitOrigin { NOTIFICATIONS, VISIT_GARDENS }
 
-/** The garden + owner currently being visited, and which screen the visit started from. */
+/** The garden being visited and its owner. */
 private data class VisitTarget(val gardenName: String, val username: String, val origin: VisitOrigin)
 
-/** One sticker option on the Send a Message screen. */
+/** One sticker on the Send a Message panel. */
 private data class MessageSticker(val iconRes: Int, val label: String)
 
-// Ordered to match the real Figma grid: row 1 is Thank You / Froggy / Bear Hug, row 2 is
-// Tulip / Wink / Star.
+// Two rows of three, in this order.
 private val messageStickers = listOf(
     MessageSticker(R.drawable.sticker_thank_you, "Thank You"),
     MessageSticker(R.drawable.sticker_frog, "Froggy"),
@@ -2009,18 +1857,10 @@ private val messageStickers = listOf(
     MessageSticker(R.drawable.sticker_star, "Star")
 )
 
-/**
- * "Visiting a Garden" screen - shown on top of Notifications/Visit Gardens after tapping a
- * VISIT button; the screen it was launched from stays open underneath (its `show*Screen` flag
- * is never turned off), so tapping Leave just clears `visitTarget` and reveals it again -
- * whichever one that was. Matches the real Figma "Main Visiting" frame.
- */
+/** Shown while visiting someone's garden. The list it was opened from stays underneath. */
 @Composable
 private fun VisitingGardenScreen(target: VisitTarget, onLeave: () -> Unit) {
-    // Matches the real Figma "Main Visiting" / "Send Message" frames, which turn out to be
-    // the same screen in two states: the "Send a Message" tab at bottom-right is a short pill
-    // that expands upward into a taller panel (header + sticker grid + SEND button) when
-    // tapped, while the background, "You are visiting" card, and LEAVE button stay in place.
+    // "Send a Message" is a small tab that expands into the sticker panel.
     var isSendPanelExpanded by remember { mutableStateOf(false) }
     var selectedSticker by remember { mutableStateOf<Int?>(null) }
     var showSentBanner by remember { mutableStateOf(false) }
@@ -2041,7 +1881,7 @@ private fun VisitingGardenScreen(target: VisitTarget, onLeave: () -> Unit) {
         )
 
         Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            // "You are visiting: [Garden]" card - top-left, per the real Figma frame.
+            // Garden being visited
             Column(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -2067,8 +1907,7 @@ private fun VisitingGardenScreen(target: VisitTarget, onLeave: () -> Unit) {
                 )
             }
 
-            // "LEAVE" button - bottom-left, per the real Figma frame. Returns to whichever
-            // screen launched this visit (that screen was never closed, just covered).
+            // Leave button
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -2089,9 +1928,7 @@ private fun VisitingGardenScreen(target: VisitTarget, onLeave: () -> Unit) {
                 )
             }
 
-            // "Send a Message" tab/panel - bottom-right. Both CSS frames place it at almost
-            // exactly the same right edge and bottom edge, just with the top edge moving up
-            // when expanded - so it's implemented as one card that grows upward in place.
+            // One card that grows upward in place when expanded.
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -2107,8 +1944,7 @@ private fun VisitingGardenScreen(target: VisitTarget, onLeave: () -> Unit) {
                     exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        // Row 1: Thank You, Froggy, Bear Hug. Row 2: Tulip, Wink, Star -
-                        // matches the two rows of sticker slots in the real Figma frame.
+                        // Two rows of stickers
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StickerTile(messageStickers[0], selectedSticker) { selectedSticker = it }
                             StickerTile(messageStickers[1], selectedSticker) { selectedSticker = it }
@@ -2159,8 +1995,7 @@ private fun VisitingGardenScreen(target: VisitTarget, onLeave: () -> Unit) {
                         color = TextBlack
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    // Real design flips this arrow to point up when collapsed, and lets it
-                    // point down (its natural direction) once the panel is expanded.
+                    // Points up when collapsed, down when expanded.
                     Text(
                         text = if (isSendPanelExpanded) "▼" else "▲",
                         fontFamily = JuaFontFamily,
@@ -2171,8 +2006,7 @@ private fun VisitingGardenScreen(target: VisitTarget, onLeave: () -> Unit) {
             }
         }
 
-        // "Message sent!" banner - not present in any design, added because it was explicitly
-        // requested; pops in top-right and auto-dismisses.
+        // "Message sent!" banner. Hides itself after a moment.
         AnimatedVisibility(
             visible = showSentBanner,
             modifier = Modifier
@@ -2199,11 +2033,7 @@ private fun VisitingGardenScreen(target: VisitTarget, onLeave: () -> Unit) {
     }
 }
 
-/**
- * One sticker tile in the Send a Message panel - cream with a raised shadow when unselected,
- * peach (`#FACFA4`, matching the real CSS) and flat/pressed-looking when selected. Only one
- * sticker can be selected at a time.
- */
+/** One sticker tile. Only one can be selected at a time. */
 @Composable
 private fun StickerTile(sticker: MessageSticker, selectedIconRes: Int?, onSelect: (Int) -> Unit) {
     val isSelected = selectedIconRes == sticker.iconRes
@@ -2227,12 +2057,8 @@ private fun StickerTile(sticker: MessageSticker, selectedIconRes: Int?, onSelect
 }
 
 /**
- * One recent journal entry: title, timestamp caption, page number, and an optional preview
- * snippet for the list card - plus the fuller data (`prompt`/`fullBody`/`photoRes`) used by
- * the entry viewer screen when you tap into it. `preview` is null for entries whose preview
- * text the CSS marks `visibility: hidden` (art entries have no text preview at all).
- * `viewerReady` is false for entries whose full viewer design hasn't been specced yet - they
- * still render in the list, just without a working tap-through until that CSS arrives.
+ * One journal entry. [preview] is the short text on the list card and is null for drawings.
+ * Entries with [viewerReady] = false appear in the list but don't open.
  */
 internal data class JournalEntry(
     val title: String,
@@ -2246,38 +2072,26 @@ internal data class JournalEntry(
     val photoRes: Int? = null,
     val artRes: Int? = null,
     val viewerReady: Boolean = true,
-    // User-drawn strokes for entries created in-app via the Drawing editor (as opposed to the
-    // seed entries above, which use a bundled `artRes` illustration instead). Null for every
-    // entry that isn't a freehand drawing made on-device.
+    // Strokes for drawings made in the app. Null for writing and for the sample art.
     val strokes: List<DrawnStroke>? = null
 )
 
-/**
- * One freehand stroke on the drawing canvas: the sequence of points the finger/stylus moved
- * through, plus the color and width it was drawn with. A list of these is enough to redraw a
- * saved drawing entry later in the read-only viewer, the same way it looked while being drawn.
- */
+/** One stroke on the drawing canvas: its points, color and width. */
 internal data class DrawnStroke(
     val points: List<Offset>,
     val color: Color,
     val strokeWidthDp: Dp
 )
 
-/**
- * "Journal" screen - matches the real Figma "My Journal" frame. Unlike the other full-screen
- * pages, this one is authored upright (no page-level rotate), so its layout maps directly: a
- * peach page background, a centered cream "MY JOURNAL" title pill, a fixed (non-scrolling)
- * stack of recent-entry cards, and a floating red "CREATE NEW" button pinned bottom-right.
- */
+/** Journal screen, with recent entries and a CREATE NEW button. */
 @Composable
 private fun JournalScreen(
     entries: List<JournalEntry>,
     onSave: (JournalEntry) -> Unit,
     onClose: () -> Unit
 ) {
-    // The rest of the app is locked to landscape (see AndroidManifest), but this one screen
-    // is authored upright in Figma. Force portrait for as long as this screen is on-screen,
-    // then restore landscape when it closes - the user rotates their phone to use it.
+    // The journal is designed for portrait, so rotate while it's open and go back to landscape when
+    // it closes.
     val activity = LocalContext.current as? Activity
     DisposableEffect(Unit) {
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -2310,18 +2124,13 @@ private fun JournalScreen(
         return
     }
 
-    // Outer box paints edge-to-edge (the app draws behind system bars/the camera cutout via
-    // enableEdgeToEdge), so the peach background still fills the whole screen including under
-    // the status bar and cutout.
+    // The background fills the whole screen, including behind the system bars.
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(SelectedPeach)
     ) {
-        // Inner box insets its CONTENT by the real safe-drawing area (status bar, the Pixel
-        // 8 Pro's camera cutout, and nav bar/gesture area) so nothing sits under them. This
-        // is insets-driven rather than a hardcoded offset, so it stays correct regardless of
-        // which edge the cutout ends up on if the device is ever rotated.
+        // The content is inset from the status bar, cutout and navigation bar.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -2354,8 +2163,7 @@ private fun JournalScreen(
                     .clickable(onClick = onClose)
             )
 
-            // Recent entries - fixed stack, matches the CSS's 4 statically-placed cards (no
-            // overflow-y in the source, unlike the two-column screens' scrollable side).
+            // Recent entries
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -2372,8 +2180,7 @@ private fun JournalScreen(
                 }
             }
 
-            // Floating "CREATE NEW" button, bottom-right - matches the CSS's red pill +
-            // plus-circle icon near the bottom-right corner.
+            // CREATE NEW button
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -2407,10 +2214,7 @@ private fun JournalScreen(
             }
         }
 
-        // "Create New Entry" modal - matches the real Figma frame of the same name: a dark
-        // scrim over the Journal screen with a centered popup offering "Drawing" or "Writing"
-        // as the new entry type. Covers the true full screen (not the inset content box) so
-        // the scrim reaches every edge, same as the CSS's full-frame Rectangle 31.
+        // Create New Entry popup. Outside the inset box so the scrim covers the whole screen.
         if (showCreateNewEntryDialog) {
             CreateNewEntryDialog(
                 onDismiss = { showCreateNewEntryDialog = false },
@@ -2423,10 +2227,7 @@ private fun JournalScreen(
     }
 }
 
-/**
- * One journal entry card: title + page label on top, timestamp caption + body preview
- * underneath - matches the real Figma entry card (cream card on the peach page, drop shadow).
- */
+/** One entry on the journal list. */
 @Composable
 private fun JournalEntryCard(entry: JournalEntry, onClick: () -> Unit) {
     Column(
@@ -2476,11 +2277,7 @@ private fun JournalEntryCard(entry: JournalEntry, onClick: () -> Unit) {
     }
 }
 
-/**
- * "Create New Entry" modal - matches the real Figma frame: a dark scrim over the Journal
- * screen with a centered cream popup offering two entry types, "Drawing" and "Writing".
- * Neither option is wired to a destination yet since only this choice screen was specced.
- */
+/** Lets the player choose between a drawing and a writing entry. */
 @Composable
 private fun CreateNewEntryDialog(onDismiss: () -> Unit, onSelectMode: (EntryEditorMode) -> Unit) {
     Box(
@@ -2507,9 +2304,7 @@ private fun CreateNewEntryDialog(onDismiss: () -> Unit, onSelectMode: (EntryEdit
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(16.dp))
-            // No dedicated "ruler & pen" / "text" icon assets exist yet, so these reuse the
-            // closest icons already in the app (the pencil "edit" icon for Drawing, the book
-            // "journal" icon for Writing) as stand-ins.
+            // Reuses the edit and journal icons for Drawing and Writing.
             CreateEntryOption(
                 iconRes = R.drawable.icon_edit,
                 label = "Drawing",
@@ -2551,21 +2346,12 @@ private fun CreateEntryOption(iconRes: Int, label: String, onClick: () -> Unit) 
     }
 }
 
-/** Which kind of new journal entry is being created - drives the editor screen's content. */
+/** Type of entry being created. */
 internal enum class EntryEditorMode { DRAWING, WRITING }
 
 /**
- * Shared "new entry" editor screen for both the real Figma "Drawing" and "Writing" frames -
- * they're nearly identical (same "MY JOURNAL" header, date/type label, title/prompt, and a
- * floating toolbar pill) and differ only in their sample title/prompt copy, the type label,
- * and which tools sit in the bottom toolbar. Reached from the "Create New Entry" modal, and
- * stays under the same portrait lock as the rest of the Journal flow since it's just a state
- * swap inside JournalScreen rather than a separate top-level screen.
- *
- * The Writing body is a real editable text field; Drawing's canvas is a visual placeholder
- * for now (no drawing engine wired up yet), and none of the toolbar tools (Pencil/Eraser/
- * Color/Undo/Redo/Photo) are functional - same visual-only fidelity as the rest of the app's
- * decorative buttons (VISIT, START, etc.).
+ * Editor for new entries. Drawing and Writing share the header, title and toolbar layout. Writing
+ * has a text field and Drawing has a canvas with pencil, eraser, color, undo and redo.
  */
 @Composable
 private fun JournalEntryEditorScreen(
@@ -2581,17 +2367,12 @@ private fun JournalEntryEditorScreen(
     val typeLabel = if (mode == EntryEditorMode.DRAWING) "Art" else "Writing"
     val dateLabel = remember { SimpleDateFormat("M/d/yy", Locale.getDefault()).format(Date()) }
 
-    // The entry's own content - what actually gets written back into `journalEntries` when
-    // SAVE is tapped. Title is a real editable field (shared by both modes); body text only
-    // applies to Writing, and strokes only to Drawing.
+    // What SAVE stores. Body text is for Writing and strokes are for Drawing.
     var titleText by remember { mutableStateOf("") }
     var bodyText by remember { mutableStateOf("") }
 
-    // --- Drawing engine state -------------------------------------------------------------
-    // `strokes` is every finished pen/eraser stroke; `currentPoints` is the one still being
-    // dragged out right now (cleared into `strokes` on drag end), and `redoStack` holds
-    // strokes popped off by Undo so Redo can bring them back - cleared whenever a *new*
-    // stroke is drawn, same as any standard undo/redo history.
+    // Finished strokes, the stroke being drawn, and undone strokes that Redo can restore. Drawing a
+    // new stroke clears the redo list.
     val strokes = remember { mutableStateListOf<DrawnStroke>() }
     val redoStack = remember { mutableStateListOf<DrawnStroke>() }
     val currentPoints = remember { mutableStateListOf<Offset>() }
@@ -2618,8 +2399,7 @@ private fun JournalEntryEditorScreen(
         val newEntry = JournalEntry(
             title = trimmedTitle.ifEmpty { "Untitled Entry" },
             caption = "Today, ${if (mode == EntryEditorMode.DRAWING) "art" else "writing"}",
-            // pageNumber is a placeholder here - JournalScreen's onSave overwrites it with the
-            // real next page number once it knows where this entry lands in the full list.
+            // The repository assigns the real page number when the entry is saved.
             pageNumber = 0,
             preview = if (mode == EntryEditorMode.WRITING) {
                 val trimmedBody = bodyText.trim()
@@ -2675,8 +2455,7 @@ private fun JournalEntryEditorScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Trash discards without saving; Save actually appends the entry to
-                // `journalEntries` (via onSave) and returns to the journal list.
+                // Trash closes without saving.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2710,8 +2489,7 @@ private fun JournalEntryEditorScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // The white "page" - matches the CSS's full-bleed white card. The floating
-                // toolbar pill sits on top of its bottom edge, same overlap as the source.
+                // The page. The toolbar overlaps its bottom edge.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2729,8 +2507,7 @@ private fun JournalEntryEditorScreen(
 
                         Spacer(modifier = Modifier.height(20.dp))
 
-                        // Editable title - tap in and type your own, same spot the static
-                        // sample title used to sit.
+                        // Editable title
                         Box(modifier = Modifier.fillMaxWidth()) {
                             if (titleText.isEmpty()) {
                                 Text(
@@ -2793,8 +2570,7 @@ private fun JournalEntryEditorScreen(
                                 )
                             }
                         } else {
-                            // Real freehand drawing canvas: drag with a finger/mouse to draw,
-                            // using whichever color + pencil/eraser mode is selected below.
+                            // Drawing canvas
                             DrawingCanvas(
                                 strokes = strokes,
                                 liveStroke = if (currentPoints.size > 1) {
@@ -2833,8 +2609,7 @@ private fun JournalEntryEditorScreen(
                         }
                     }
 
-                    // Floating toolbar pill - Pencil/Eraser/Color/Undo/Redo for Drawing,
-                    // Photo/Undo/Redo for Writing, matching each CSS's own icon set and order.
+                    // Toolbar: drawing tools or writing tools, depending on the mode
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -2916,9 +2691,7 @@ private fun JournalEntryEditorScreen(
                         }
                     }
 
-                    // Color picker popup - a row of swatches that floats just above the
-                    // toolbar pill when "Color" is tapped. Picking one switches out of eraser
-                    // mode too, since picking a color always means you want to draw with it.
+                    // Color picker above the toolbar. Choosing a color also turns the eraser off.
                     if (mode == EntryEditorMode.DRAWING && showColorPicker) {
                         Row(
                             modifier = Modifier
@@ -2958,10 +2731,8 @@ private fun JournalEntryEditorScreen(
 }
 
 /**
- * Freehand drawing surface for the Drawing editor: renders every finished stroke plus the one
- * currently being dragged out, and reports drag start/move/end back up so the caller owns all
- * the actual stroke state (what color, pencil vs eraser, undo/redo). Kept dumb on purpose so
- * the same rendering logic can be reused read-only in the entry viewer.
+ * Draws the finished strokes and the current one, and reports drags to the caller, which owns the
+ * stroke state.
  */
 @Composable
 private fun DrawingCanvas(
@@ -2992,7 +2763,7 @@ private fun DrawingCanvas(
     }
 }
 
-/** Paints one [DrawnStroke] as a rounded freehand path (or a dot, for a single tap). */
+/** Draws one stroke, or a dot for a single tap. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStroke(stroke: DrawnStroke) {
     if (stroke.points.isEmpty()) return
     if (stroke.points.size == 1) {
@@ -3018,7 +2789,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStroke(stroke: 
     )
 }
 
-/** One bottom-toolbar tool: an icon slot on top, with an optional label underneath. */
+/** One toolbar button: an icon with an optional label. */
 @Composable
 private fun EditorTool(
     label: String? = null,
@@ -3046,13 +2817,8 @@ private fun EditorTool(
 }
 
 /**
- * Read-only viewer for a saved journal entry - matches the real Figma "Writing Entry" and
- * "Drawing Entry" frames, which share the same header/back-arrow/white-card/page-number/
- * chevron-nav shell and differ only in what fills the card body (a text passage for Writing,
- * artwork for Drawing). The bottom chevrons page through every entry in `entries`, not just
- * the ones with full CSS-specified content - entries without their own viewer design yet
- * (`viewerReady = false`) still show up here with their best-available data (preview text
- * standing in for a full body, no prompt line) rather than dead-ending the navigation.
+ * Read-only view of a saved entry. The chevrons at the bottom page through all entries. Entries
+ * with viewerReady = false show their preview text.
  */
 @Composable
 private fun JournalEntryViewerScreen(
@@ -3095,9 +2861,7 @@ private fun JournalEntryViewerScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // "arrow_back" in the CSS - returns to the journal list (separate from the
-                // bottom chevrons, which page between entries instead). Sits in its own row
-                // below the title pill, not beside it.
+                // Back to the journal list
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -3114,8 +2878,7 @@ private fun JournalEntryViewerScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // The white "page" card, matching the CSS's Rectangle 29 - holds the date/type,
-                // title/prompt, and the entry's own content (text or artwork).
+                // The page: date, title, prompt and the entry itself
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -3199,8 +2962,7 @@ private fun JournalEntryViewerScreen(
                                     .weight(1f)
                             )
                         } else if (!entry.strokes.isNullOrEmpty()) {
-                            // A drawing made in-app - replay its saved strokes read-only,
-                            // same rendering DrawingCanvas uses while actually drawing it.
+                            // Drawing made in the app
                             Canvas(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -3211,8 +2973,7 @@ private fun JournalEntryViewerScreen(
                                 entry.strokes.forEach { drawStroke(it) }
                             }
                         } else {
-                            // No drawing engine or exported art asset for this entry yet - a
-                            // blank canvas placeholder stands in for the CSS's illustration.
+                            // Nothing to show for this entry.
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -3234,8 +2995,7 @@ private fun JournalEntryViewerScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Prev/next chevrons - page through every entry, matching the CSS's red pill
-                // "chevron_forward" buttons (one plain, one rotated 180deg for "back").
+                // Previous and next entry
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

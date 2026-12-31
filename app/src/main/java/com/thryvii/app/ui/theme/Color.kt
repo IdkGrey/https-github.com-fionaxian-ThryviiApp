@@ -2,7 +2,7 @@ package com.thryvii.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Pulled directly from the Figma design (Welcome / Email / Sign In frames)
+// Colors from the Figma design
 val BackgroundGreen = Color(0xFFB0D08B)
 val CardCream = Color(0xFFFFF4E7)
 val ButtonRed = Color(0xFFBE5858)

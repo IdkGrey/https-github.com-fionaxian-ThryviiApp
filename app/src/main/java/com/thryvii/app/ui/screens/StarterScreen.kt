@@ -46,11 +46,7 @@ private val seeds = listOf(
     Seed(R.drawable.seed_tulip, "Tulip")
 )
 
-/**
- * Maps 1:1 to the "Starter" frame in Figma (node 1:1065).
- *
- * Tapping the checkmark in the top bar -> [onCheckmarkClick] -> navigates to the Avatar page.
- */
+/** Starter seed screen (Figma node 1:1065). */
 @Composable
 fun StarterScreen(
     onCheckmarkClick: (seed: String) -> Unit = {}

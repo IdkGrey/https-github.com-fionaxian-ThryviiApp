@@ -18,19 +18,24 @@ import kotlin.random.Random
 // All five repositories are thin views over one AppStateStore. They hold no data themselves, so
 // whether it is kept in memory or saved to disk is decided by which store AppContainer builds.
 
+/** Fake sign-in for demos and tests: any email and password are accepted, nothing leaves the phone. */
 class DefaultSessionRepository(private val store: AppStateStore) : SessionRepository {
 
     override val session: Flow<SessionState> =
         combine(store.loaded, store.state) { loaded, state -> SessionState(loaded, state.profile) }
             .distinctUntilChanged()
 
-    override suspend fun signUp(email: String) = store.update { s ->
-        s.copy(profile = (s.profile ?: Profile()).copy(email = email.trim()))
-    }
+    override suspend fun signUp(email: String, password: String): AuthResult =
+        store.transact { s ->
+            val profile = (s.profile ?: Profile()).copy(email = email.trim())
+            s.copy(profile = profile) to AuthResult.Success(profile)
+        }
 
-    override suspend fun signIn(usernameOrEmail: String) = store.update { s ->
-        s.copy(profile = s.profile ?: Profile(email = usernameOrEmail.trim()))
-    }
+    override suspend fun signIn(email: String, password: String): AuthResult =
+        store.transact { s ->
+            val profile = s.profile ?: Profile(email = email.trim())
+            s.copy(profile = profile) to AuthResult.Success(profile)
+        }
 
     override suspend fun saveGarden(gardenName: String, username: String, trackLocation: Boolean) =
         store.update { s ->

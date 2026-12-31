@@ -37,12 +37,7 @@ import com.thryvii.app.ui.theme.CardCream
 import com.thryvii.app.ui.theme.JuaFontFamily
 import com.thryvii.app.ui.theme.TextBlack
 
-/**
- * Maps 1:1 to the "Welcome" frame in Figma (node 1:921).
- *
- *  - Tapping "CREATE ACCOUNT" (node 1:926) -> [onCreateAccountClick] -> navigates to the Email screen
- *  - Tapping "LOGIN" (node 1:3660)          -> [onLoginClick]         -> navigates to the Sign In screen
- */
+/** Welcome screen (Figma node 1:921). */
 @Composable
 fun WelcomeScreen(
     onCreateAccountClick: () -> Unit,
@@ -56,7 +51,7 @@ fun WelcomeScreen(
             .padding(24.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // Cream card: logo (pinned top-left), headline, CTA (centered)
+        // Card with the logo, headline and button
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -65,10 +60,7 @@ fun WelcomeScreen(
                 .padding(32.dp)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Logo pinned to the top-left corner of the card, on its own row above the
-                // centered content below - previously it was absolutely-positioned over the
-                // same vertically-centered Column as "WELCOME!", so on this app's short
-                // landscape screens the two ended up overlapping in the same spot.
+                // The logo has its own row so it can't overlap the headline on short screens.
                 Image(
                     painter = painterResource(R.drawable.thryvii_logo),
                     contentDescription = "Thryvii logo",
@@ -77,8 +69,7 @@ fun WelcomeScreen(
                         .size(96.dp)
                 )
 
-                // Two equal-weight spacers center this group in the space left BELOW the logo,
-                // instead of across the card's full height.
+                // Equal spacers center this group in the space below the logo.
                 Spacer(modifier = Modifier.weight(1f))
 
                 Text(
@@ -107,7 +98,7 @@ fun WelcomeScreen(
             }
         }
 
-        // Character illustration, exported from the Figma design — fills the green pane.
+        // Character illustration
         Box(
             modifier = Modifier
                 .weight(1f)
