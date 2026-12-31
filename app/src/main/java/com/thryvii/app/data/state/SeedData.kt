@@ -88,6 +88,10 @@ object SeedData {
     const val QUEST_DAILY_QUOTE = "daily_quote"
     const val QUEST_DAILY_JOURNAL = "daily_journal"
 
+    /** Hidden until the app can count steps and send hearts to other players. */
+    val hiddenQuests: Set<String> =
+        setOf(QUEST_DAILY_WALK_SHORT, QUEST_DAILY_WALK_MILE, QUEST_DAILY_HEART)
+
     val quests: List<Quest> = listOf(
         Quest(QUEST_WEATHER_DRAW, "icon_weather", "Draw the weather in your journal",
             QuestGroup.WEATHER, QuestStatus.NOT_STARTED),

@@ -169,6 +169,7 @@ fun MainScreen(
     var showVisitGardensScreen by remember { mutableStateOf(false) }
     var showQuestsScreen by remember { mutableStateOf(false) }
     var showJournalScreen by remember { mutableStateOf(false) }
+    var journalStart by remember { mutableStateOf(JournalStart.LIST) }
     var showAddDecorationScreen by remember { mutableStateOf(false) }
     var showAddPlantScreen by remember { mutableStateOf(false) }
     var showSettingsPanel by remember { mutableStateOf(false) }
@@ -217,6 +218,26 @@ fun MainScreen(
             selectedItemId = id
             isMovingItem = id != null
             showGardenFull = id == null
+        }
+    }
+
+    fun openQuote() {
+        showQuoteDialog = true
+        questsViewModel.complete(SeedData.QUEST_DAILY_QUOTE)
+    }
+
+    fun openJournal(start: JournalStart) {
+        journalStart = start
+        showJournalScreen = true
+    }
+
+    // showQuestsScreen stays true, so the player returns to Quests and sees it completed.
+    fun startQuest(quest: Quest) {
+        when (quest.id) {
+            SeedData.QUEST_DAILY_QUOTE -> openQuote()
+            SeedData.QUEST_DAILY_JOURNAL -> openJournal(JournalStart.NEW_ENTRY)
+            SeedData.QUEST_WEATHER_DRAW -> openJournal(JournalStart.DRAWING)
+            SeedData.QUEST_WEATHER_MEMORY -> openJournal(JournalStart.WRITING)
         }
     }
 
@@ -405,15 +426,12 @@ fun MainScreen(
                             SquareIconCard(
                                 iconRes = R.drawable.icon_journal,
                                 label = "Journal",
-                                onClick = { showJournalScreen = true }
+                                onClick = { openJournal(JournalStart.LIST) }
                             )
                             SquareIconCard(
                                 iconRes = R.drawable.icon_quote,
                                 label = "Quote",
-                                onClick = {
-                                    showQuoteDialog = true
-                                    questsViewModel.complete(SeedData.QUEST_DAILY_QUOTE)
-                                }
+                                onClick = { openQuote() }
                             )
                         }
                     }
@@ -460,23 +478,6 @@ fun MainScreen(
 
         }
 
-        // Quote of the Day (Figma node 1:1197). Outside the inset wrapper so the scrim covers the
-        // whole screen.
-        if (showQuoteDialog) {
-            QuoteOfTheDayDialog(
-                onDismiss = { showQuoteDialog = false },
-                onSaveQuote = {
-                    showQuoteDialog = false
-                    showSaveQuoteDialog = true
-                }
-            )
-        }
-
-        // Save Quote (Figma node 1:1137)
-        if (showSaveQuoteDialog) {
-            SaveQuoteDialog(onDismiss = { showSaveQuoteDialog = false })
-        }
-
         // Weather (Figma node 1:2041)
         if (showWeatherDialog) {
             WeatherDialog(onDismiss = { showWeatherDialog = false })
@@ -516,6 +517,13 @@ fun MainScreen(
             )
         }
 
+        // Keeps taps on empty parts of a full screen page from reaching the garden behind it.
+        if (showShopScreen || showNotificationsScreen || showVisitGardensScreen ||
+            showQuestsScreen || showJournalScreen || showAddDecorationScreen || showAddPlantScreen
+        ) {
+            Box(modifier = Modifier.fillMaxSize().pointerInput(Unit) {})
+        }
+
         // Shop (Figma node 1:1410)
         if (showShopScreen) {
             ShopScreen(
@@ -551,19 +559,38 @@ fun MainScreen(
             )
         }
 
-        // Quests
-        if (showQuestsScreen) {
+        // Quests. Hidden while the journal is open, and shown again when it closes.
+        if (showQuestsScreen && !showJournalScreen) {
             QuestsScreen(
                 weatherQuests = quests.filter { it.group == QuestGroup.WEATHER },
                 dailyQuests = quests.filter { it.group == QuestGroup.DAILY },
+                onStart = { startQuest(it) },
                 onClose = { showQuestsScreen = false }
             )
+        }
+
+        // Quote of the Day (Figma node 1:1197). Drawn after Quests because it can be
+        // opened from there.
+        if (showQuoteDialog) {
+            QuoteOfTheDayDialog(
+                onDismiss = { showQuoteDialog = false },
+                onSaveQuote = {
+                    showQuoteDialog = false
+                    showSaveQuoteDialog = true
+                }
+            )
+        }
+
+        // Save Quote (Figma node 1:1137)
+        if (showSaveQuoteDialog) {
+            SaveQuoteDialog(onDismiss = { showSaveQuoteDialog = false })
         }
 
         // Journal
         if (showJournalScreen) {
             JournalScreen(
                 entries = journalEntries,
+                start = journalStart,
                 onSave = { entry ->
                     journalViewModel.save(entry.toData())
                     // Writing in the journal completes the matching quests.
@@ -1570,6 +1597,7 @@ private fun GardenCard(item: VisitGardenItem, onVisit: (VisitGardenItem) -> Unit
 private fun QuestsScreen(
     weatherQuests: List<Quest>,
     dailyQuests: List<Quest>,
+    onStart: (Quest) -> Unit,
     onClose: () -> Unit
 ) {
     Box(
@@ -1613,7 +1641,7 @@ private fun QuestsScreen(
                     modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    weatherQuests.forEach { QuestCard(it) }
+                    weatherQuests.forEach { QuestCard(it, onStart = { onStart(it) }) }
                 }
             }
 
@@ -1635,7 +1663,7 @@ private fun QuestsScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    lazyColumnItems(dailyQuests) { QuestCard(it) }
+                    lazyColumnItems(dailyQuests) { QuestCard(it, onStart = { onStart(it) }) }
                 }
             }
         }
@@ -1645,7 +1673,7 @@ private fun QuestsScreen(
 
 /** One quest row with its status. Completed quests have an outline instead of the peach fill. */
 @Composable
-private fun QuestCard(item: Quest) {
+private fun QuestCard(item: Quest, onStart: () -> Unit) {
     val isCompleted = item.status == QuestStatus.COMPLETED
     Row(
         modifier = Modifier
@@ -1693,7 +1721,8 @@ private fun QuestCard(item: Quest) {
                         .clip(RoundedCornerShape(10.dp))
                         .background(ButtonRed)
                         .border(1.dp, Color.Black, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .clickable(onClick = onStart)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = "START",
@@ -2130,10 +2159,14 @@ internal data class DrawnStroke(
     val strokeWidthDp: Dp
 )
 
+/** What the journal shows first. Quests open it straight at a new entry. */
+private enum class JournalStart { LIST, NEW_ENTRY, DRAWING, WRITING }
+
 /** Journal screen, with recent entries and a CREATE NEW button. */
 @Composable
 private fun JournalScreen(
     entries: List<JournalEntry>,
+    start: JournalStart,
     onSave: (JournalEntry) -> Unit,
     onClose: () -> Unit
 ) {
@@ -2147,8 +2180,16 @@ private fun JournalScreen(
         }
     }
 
-    var showCreateNewEntryDialog by remember { mutableStateOf(false) }
-    var entryEditorMode by remember { mutableStateOf<EntryEditorMode?>(null) }
+    var showCreateNewEntryDialog by remember { mutableStateOf(start == JournalStart.NEW_ENTRY) }
+    var entryEditorMode by remember {
+        mutableStateOf(
+            when (start) {
+                JournalStart.DRAWING -> EntryEditorMode.DRAWING
+                JournalStart.WRITING -> EntryEditorMode.WRITING
+                else -> null
+            }
+        )
+    }
     var viewingEntryIndex by remember { mutableStateOf<Int?>(null) }
 
     val currentEditorMode = entryEditorMode

@@ -34,6 +34,6 @@ Accounts use Firebase. To run without a connection, set `USE_FIREBASE_LOGIN` to 
 
 - Coins, garden, journal and quests are saved on the phone, not in the cloud.
 - Plants don't grow yet.
-- The walking and "send a heart" quests can't be completed.
+- The walking and "send a heart" quests are hidden until they work.
 - Only the Hairstyle category has avatar options.
 - Visiting gardens, notifications and stickers use sample data.

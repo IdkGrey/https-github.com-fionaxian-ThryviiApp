@@ -176,8 +176,9 @@ class DefaultQuestRepository(
     }.distinctUntilChanged()
 
     override val quests: Flow<List<Quest>> =
-        combine(store.state, day) { state, day -> state.withQuestsFor(day).quests }
-            .distinctUntilChanged()
+        combine(store.state, day) { state, day ->
+            state.withQuestsFor(day).quests.filter { it.id !in SeedData.hiddenQuests }
+        }.distinctUntilChanged()
 
     override suspend fun complete(questId: String): Boolean =
         store.transact { saved ->
