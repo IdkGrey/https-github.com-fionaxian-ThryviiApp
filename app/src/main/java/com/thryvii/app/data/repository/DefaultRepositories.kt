@@ -16,6 +16,7 @@ import com.thryvii.app.data.state.update
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -25,7 +26,7 @@ import kotlinx.coroutines.flow.map
 import kotlin.random.Random
 
 // All five repositories are thin views over one AppStateStore. They hold no data themselves, so
-// whether it is kept in memory or saved to disk is decided by which store AppContainer builds.
+// whether it is kept in memory, on the phone or in the cloud is decided by which store AppContainer builds.
 
 /** Fake sign-in for demos and tests: any email and password are accepted, nothing leaves the phone. */
 class DefaultSessionRepository(private val store: AppStateStore) : SessionRepository {
@@ -158,7 +159,12 @@ class DefaultJournalRepository(private val store: AppStateStore) : JournalReposi
 
     override suspend fun add(entry: JournalEntry) = store.update { s ->
         val nextPage = (s.journal.maxOfOrNull { it.pageNumber } ?: 0) + 1
-        s.copy(journal = listOf(entry.copy(pageNumber = nextPage)) + s.journal)
+        val saved = entry.copy(
+            id = UUID.randomUUID().toString(),
+            createdAt = System.currentTimeMillis(),
+            pageNumber = nextPage
+        )
+        s.copy(journal = listOf(saved) + s.journal)
     }
 }
 

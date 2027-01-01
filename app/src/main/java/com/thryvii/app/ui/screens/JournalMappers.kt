@@ -31,7 +31,8 @@ internal fun JournalEntryData.toUi(): JournalEntry = JournalEntry(
             color = Color(stroke.colorArgb),
             strokeWidthDp = stroke.widthDp.dp
         )
-    }
+    },
+    canvasWidth = canvasWidth
 )
 
 internal fun JournalEntry.toData(): JournalEntryData = JournalEntryData(
@@ -52,5 +53,6 @@ internal fun JournalEntry.toData(): JournalEntryData = JournalEntryData(
             colorArgb = stroke.color.toArgb(),
             widthDp = stroke.strokeWidthDp.value
         )
-    }
+    },
+    canvasWidth = canvasWidth
 )

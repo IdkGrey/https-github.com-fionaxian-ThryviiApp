@@ -77,6 +77,8 @@ import androidx.compose.ui.text.TextStyle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -123,6 +125,7 @@ import com.thryvii.app.data.model.Quest
 import com.thryvii.app.data.model.QuestGroup
 import com.thryvii.app.data.model.QuestStatus
 import com.thryvii.app.data.state.SeedData
+import com.thryvii.app.data.state.isTooLarge
 import com.thryvii.app.ui.drawableFor
 import com.thryvii.app.ui.viewmodel.GardenViewModel
 import com.thryvii.app.ui.viewmodel.JournalViewModel
@@ -2149,7 +2152,9 @@ internal data class JournalEntry(
     val artRes: Int? = null,
     val viewerReady: Boolean = true,
     // Strokes for drawings made in the app. Null for writing and for the sample art.
-    val strokes: List<DrawnStroke>? = null
+    val strokes: List<DrawnStroke>? = null,
+    // Width in pixels of the canvas they were drawn on.
+    val canvasWidth: Float? = null
 )
 
 /** One stroke on the drawing canvas: its points, color and width. */
@@ -2469,6 +2474,10 @@ private fun JournalEntryEditorScreen(
     var showColorPicker by remember { mutableStateOf(false) }
     val pencilWidth = 4.dp
     val eraserWidth = 20.dp
+    var canvasWidth by remember { mutableStateOf(0f) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    // Points closer together than this look the same and only make the saved drawing bigger.
+    val minPointDistance = with(LocalDensity.current) { 2.dp.toPx() }
     val drawingColors = remember {
         listOf(
             Color.Black,
@@ -2505,8 +2514,17 @@ private fun JournalEntryEditorScreen(
             date = dateLabel,
             prompt = defaultPrompt,
             fullBody = bodyText,
-            strokes = if (mode == EntryEditorMode.DRAWING) strokes.toList() else null
+            strokes = if (mode == EntryEditorMode.DRAWING) strokes.toList() else null,
+            canvasWidth = canvasWidth.takeIf { mode == EntryEditorMode.DRAWING && it > 0f }
         )
+        if (newEntry.toData().isTooLarge()) {
+            saveError = if (mode == EntryEditorMode.DRAWING) {
+                "This drawing is too detailed to save. Try undoing a few strokes."
+            } else {
+                "This entry is too long to save. Try splitting it in two."
+            }
+            return
+        }
         onSave(newEntry)
         onClose()
     }
@@ -2573,6 +2591,17 @@ private fun JournalEntryEditorScreen(
                             color = ButtonTextCream
                         )
                     }
+                }
+
+                saveError?.let { message ->
+                    Text(
+                        text = message,
+                        fontFamily = JuaFontFamily,
+                        fontSize = 15.sp,
+                        color = ButtonRed,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -2674,7 +2703,12 @@ private fun JournalEntryEditorScreen(
                                     currentPoints.clear()
                                     currentPoints.add(offset)
                                 },
-                                onDrag = { offset -> currentPoints.add(offset) },
+                                onDrag = { offset ->
+                                    val last = currentPoints.lastOrNull()
+                                    if (last == null || (offset - last).getDistance() >= minPointDistance) {
+                                        currentPoints.add(offset)
+                                    }
+                                },
                                 onDragEnd = {
                                     if (currentPoints.size > 1) {
                                         strokes.add(
@@ -2691,6 +2725,7 @@ private fun JournalEntryEditorScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
+                                    .onSizeChanged { canvasWidth = it.width.toFloat() }
                                     .clip(RoundedCornerShape(8.dp))
                                     .border(1.dp, PriceBorderGray, RoundedCornerShape(8.dp))
                             )
@@ -3058,7 +3093,11 @@ private fun JournalEntryViewerScreen(
                                     .clip(RoundedCornerShape(8.dp))
                                     .border(1.dp, PriceBorderGray, RoundedCornerShape(8.dp))
                             ) {
-                                entry.strokes.forEach { drawStroke(it) }
+                                // Fit drawings made on a wider or narrower screen.
+                                val fit = entry.canvasWidth?.let { size.width / it } ?: 1f
+                                scale(scale = fit, pivot = Offset.Zero) {
+                                    entry.strokes.forEach { drawStroke(it) }
+                                }
                             }
                         } else {
                             // Nothing to show for this entry.

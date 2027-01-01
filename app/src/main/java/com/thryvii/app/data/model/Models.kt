@@ -83,7 +83,13 @@ data class JournalEntry(
     val photoKey: String? = null,
     val artKey: String? = null,
     val viewerReady: Boolean = true,
-    val strokes: List<StrokeData>? = null
+    val strokes: List<StrokeData>? = null,
+    /** Unique across devices. Empty only for entries saved before the journal had ids. */
+    val id: String = "",
+    /** When it was saved, in milliseconds. Entries are sorted and numbered by this. */
+    val createdAt: Long = 0L,
+    /** Width in pixels of the canvas the strokes were drawn on, to fit them to other screens. */
+    val canvasWidth: Float? = null
 )
 
 enum class QuestStatus { NOT_STARTED, IN_PROGRESS, COMPLETED }

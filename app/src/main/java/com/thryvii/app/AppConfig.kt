@@ -4,9 +4,10 @@ package com.thryvii.app
 object AppConfig {
 
     /**
-     * true  = real accounts: login and profile are saved in Firebase (needs internet to log in).
-     * false = offline testing: login and profile are saved on this phone only, and any valid
-     *         email with any password of 6+ characters works. Never release the app this way.
+     * true  = real accounts: login, profile, coins, garden, journal and quests are saved in
+     *         Firebase. Needs internet to log in.
+     * false = offline testing: everything is saved on this phone only, and any valid email with
+     *         any password of 6+ characters works. Never release the app this way.
      */
-    const val USE_FIREBASE_LOGIN = true
+    const val USE_FIREBASE = true
 }

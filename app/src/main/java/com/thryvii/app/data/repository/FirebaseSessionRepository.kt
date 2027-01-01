@@ -40,7 +40,7 @@ class FirebaseSessionRepository(
     // It never emits loaded = false: the UI starts from that value until the first emission.
     @OptIn(ExperimentalCoroutinesApi::class)
     override val session: Flow<SessionState> =
-        currentUser()
+        auth.currentUserFlow()
             .flatMapLatest { user ->
                 if (user == null) flowOf<Profile?>(null) else profileOf(user)
             }
@@ -120,12 +120,6 @@ class FirebaseSessionRepository(
             .addOnFailureListener { e -> Log.e(TAG, "Could not save the profile", e) }
     }
 
-    private fun currentUser(): Flow<FirebaseUser?> = callbackFlow {
-        val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser) }
-        auth.addAuthStateListener(listener)
-        awaitClose { auth.removeAuthStateListener(listener) }
-    }
-
     private fun profileOf(user: FirebaseUser): Flow<Profile?> = callbackFlow {
         val registration = userDoc(user.uid).addSnapshotListener { snapshot, error ->
             if (error != null) Log.e(TAG, "Could not read the profile", error)
@@ -161,6 +155,13 @@ class FirebaseSessionRepository(
         const val WRONG_LOGIN = "Wrong email or password."
         const val GENERIC_ERROR = "Something went wrong. Please try again."
     }
+}
+
+/** The signed-in user, and every change to it. Null while signed out. */
+internal fun FirebaseAuth.currentUserFlow(): Flow<FirebaseUser?> = callbackFlow {
+    val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser) }
+    addAuthStateListener(listener)
+    awaitClose { removeAuthStateListener(listener) }
 }
 
 private fun Profile.toFields(): Map<String, Any> = mapOf(

@@ -8,6 +8,7 @@ Built with Kotlin and Jetpack Compose, based on a Figma design.
 ## Features
 
 - Email and password accounts
+- Coins, garden, journal and quests saved to your account in the cloud
 - Garden setup with a starter seed and avatar
 - Place, move and remove plants and decorations
 - Journal with writing and drawing entries
@@ -20,8 +21,8 @@ Built with Kotlin and Jetpack Compose, based on a Figma design.
 2. Set the Gradle JDK to 17 (Settings > Build, Execution, Deployment > Build Tools > Gradle).
 3. Sync, then run on a device or emulator with Android 7.0 or newer.
 
-Accounts use Firebase. To run without a connection, set `USE_FIREBASE_LOGIN` to `false` in
-`AppConfig.kt`.
+Accounts and saved data use Firebase. To run without it, set `USE_FIREBASE` to `false` in
+`AppConfig.kt`, and everything stays on the phone.
 
 ## Project structure
 
@@ -32,7 +33,6 @@ Accounts use Firebase. To run without a connection, set `USE_FIREBASE_LOGIN` to 
 
 ## Not finished yet
 
-- Coins, garden, journal and quests are saved on the phone, not in the cloud.
 - Plants don't grow yet.
 - The walking and "send a heart" quests are hidden until they work.
 - Only the Hairstyle category has avatar options.

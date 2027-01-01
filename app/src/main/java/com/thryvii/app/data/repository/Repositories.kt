@@ -67,7 +67,7 @@ interface JournalRepository {
     /** Newest first. */
     val entries: Flow<List<JournalEntry>>
 
-    /** Adds the entry on top and assigns the next page number. */
+    /** Adds the entry on top and assigns its id, time and page number. */
     suspend fun add(entry: JournalEntry)
 }
 

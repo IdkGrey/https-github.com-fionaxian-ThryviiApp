@@ -24,7 +24,9 @@ data class AppState(
     val journal: List<JournalEntry> = SeedData.journal,
     val quests: List<Quest> = SeedData.quests,
     /** The day [quests] belong to, as yyyy-MM-dd. On any other day they start over. */
-    val questDay: String? = null
+    val questDay: String? = null,
+    /** The account this phone's data was copied to, so it is only copied once. */
+    val importedTo: String? = null
 ) {
     companion object {
         const val CURRENT_VERSION = 1
