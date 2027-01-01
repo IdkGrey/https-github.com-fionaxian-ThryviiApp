@@ -124,6 +124,7 @@ import com.thryvii.app.data.model.Profile
 import com.thryvii.app.data.model.Quest
 import com.thryvii.app.data.model.QuestGroup
 import com.thryvii.app.data.model.QuestStatus
+import com.thryvii.app.data.DailyContent
 import com.thryvii.app.data.state.SeedData
 import com.thryvii.app.data.state.isTooLarge
 import com.thryvii.app.ui.drawableFor
@@ -760,15 +761,7 @@ private fun QuoteOfTheDayDialog(
             Spacer(modifier = Modifier.height(10.dp))
             // Height is set directly because the screen is short in landscape. Sizing by width
             // pushed the title and button off screen.
-            Image(
-                painter = painterResource(R.drawable.quote_card_art),
-                contentDescription = "Quote of the day",
-                modifier = Modifier
-                    .heightIn(max = 190.dp)
-                    .aspectRatio(1224f / 1068f, matchHeightConstraintsFirst = true)
-                    .clip(RoundedCornerShape(10.dp)),
-                contentScale = ContentScale.Fit
-            )
+            QuoteCard(maxHeight = 190.dp, fontSize = 16.sp)
             Spacer(modifier = Modifier.height(10.dp))
             PrimaryActionButton(
                 text = "SAVE QUOTE",
@@ -779,6 +772,38 @@ private fun QuoteOfTheDayDialog(
                 horizontalContentPadding = 20.dp
             )
         }
+    }
+}
+
+/** Today's quote, written on the watercolor card. */
+@Composable
+private fun QuoteCard(maxHeight: Dp, fontSize: TextUnit) {
+    val quote = remember { DailyContent.quote() }
+    Box(
+        modifier = Modifier
+            .heightIn(max = maxHeight)
+            .aspectRatio(1224f / 1068f, matchHeightConstraintsFirst = true)
+            .clip(RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(R.drawable.quote_card_blank),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit
+        )
+        // The painted area sits a little above and to the left of the middle.
+        Text(
+            text = quote,
+            fontFamily = JuaFontFamily,
+            fontSize = fontSize,
+            lineHeight = fontSize * 1.25f,
+            color = NoteBrown,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth(0.66f)
+                .padding(bottom = maxHeight * 0.1f)
+        )
     }
 }
 
@@ -815,15 +840,7 @@ private fun SaveQuoteDialog(onDismiss: () -> Unit) {
             }
             Spacer(modifier = Modifier.height(10.dp))
             // Height is set directly, as in the quote dialog.
-            Image(
-                painter = painterResource(R.drawable.quote_card_art),
-                contentDescription = "Saved quote",
-                modifier = Modifier
-                    .fillMaxWidth(0.7f)
-                    .heightIn(max = 160.dp)
-                    .clip(RoundedCornerShape(6.dp)),
-                contentScale = ContentScale.Fit
-            )
+            QuoteCard(maxHeight = 160.dp, fontSize = 13.sp)
         }
     }
 }
@@ -2195,13 +2212,27 @@ private fun JournalScreen(
             }
         )
     }
+    // A quest asks for its own topic. Any other entry gets the prompt of the day.
+    var questPrompt by remember {
+        mutableStateOf(
+            when (start) {
+                JournalStart.DRAWING -> DailyContent.WEATHER_PROMPT
+                JournalStart.WRITING -> DailyContent.MEMORY_PROMPT
+                else -> null
+            }
+        )
+    }
     var viewingEntryIndex by remember { mutableStateOf<Int?>(null) }
 
     val currentEditorMode = entryEditorMode
     if (currentEditorMode != null) {
         JournalEntryEditorScreen(
             mode = currentEditorMode,
-            onClose = { entryEditorMode = null },
+            questPrompt = questPrompt,
+            onClose = {
+                entryEditorMode = null
+                questPrompt = null
+            },
             onSave = onSave
         )
         return
@@ -2449,13 +2480,17 @@ internal enum class EntryEditorMode { DRAWING, WRITING }
 @Composable
 private fun JournalEntryEditorScreen(
     mode: EntryEditorMode,
+    questPrompt: String?,
     onClose: () -> Unit,
     onSave: (JournalEntry) -> Unit
 ) {
-    val defaultPrompt = if (mode == EntryEditorMode.DRAWING) {
-        "Today's Prompt: Draw Today's Weather"
-    } else {
-        "Today's Prompt: Write about your favorite memory"
+    // Remembered, so it doesn't change if midnight passes while writing.
+    val prompt = remember {
+        val topic = questPrompt ?: when (mode) {
+            EntryEditorMode.DRAWING -> DailyContent.drawingPrompt()
+            EntryEditorMode.WRITING -> DailyContent.writingPrompt()
+        }
+        "Today's Prompt: $topic"
     }
     val typeLabel = if (mode == EntryEditorMode.DRAWING) "Art" else "Writing"
     val dateLabel = remember { SimpleDateFormat("M/d/yy", Locale.getDefault()).format(Date()) }
@@ -2512,7 +2547,7 @@ private fun JournalEntryEditorScreen(
             },
             type = mode,
             date = dateLabel,
-            prompt = defaultPrompt,
+            prompt = prompt,
             fullBody = bodyText,
             strokes = if (mode == EntryEditorMode.DRAWING) strokes.toList() else null,
             canvasWidth = canvasWidth.takeIf { mode == EntryEditorMode.DRAWING && it > 0f }
@@ -2651,7 +2686,7 @@ private fun JournalEntryEditorScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = defaultPrompt,
+                            text = prompt,
                             fontFamily = JuaFontFamily,
                             fontSize = 15.sp,
                             color = PriceBorderGray,
