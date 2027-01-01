@@ -111,6 +111,8 @@ fun ThryviiNavHost() {
             SignInScreen(
                 isLoading = authUi.isLoading,
                 error = authUi.error,
+                message = authUi.message,
+                onForgotPasswordClick = { email -> sessionViewModel.resetPassword(email) },
                 // "LOG IN" -> Main page, or Make Garden if setup was never finished
                 onLoginClick = { email, password ->
                     sessionViewModel.signIn(email, password, onSuccess = enterApp)
@@ -164,6 +166,11 @@ fun ThryviiNavHost() {
             popEnterTransition = { fadeIn(animationSpec = tween(350)) },
             popExitTransition = { fadeOut(animationSpec = tween(350)) }
         ) {
+            val returnToWelcome = {
+                navController.navigate(Routes.WELCOME) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                }
+            }
             // Edit Garden is a mode inside MainScreen, not a route.
             MainScreen(
                 profile = session.profile,
@@ -172,9 +179,13 @@ fun ThryviiNavHost() {
                 // Settings panel's "Log out" row -> back to Welcome, clearing the back stack
                 onLogoutClick = {
                     sessionViewModel.signOut()
-                    navController.navigate(Routes.WELCOME) {
-                        popUpTo(navController.graph.id) { inclusive = true }
-                    }
+                    returnToWelcome()
+                },
+                isDeletingAccount = authUi.isLoading,
+                deleteAccountError = authUi.error,
+                onDeleteAccountOpen = { sessionViewModel.clearAuthError() },
+                onDeleteAccount = { password ->
+                    sessionViewModel.deleteAccount(password, onSuccess = returnToWelcome)
                 }
             )
         }

@@ -137,13 +137,15 @@ class FirestoreStateStore(
         val game = update.game
         when {
             game != null -> {
+                hasStartedGame = true
                 savedGame = game
                 if (lastWrite == null || game["lastWrite"] == lastWrite) {
                     lastWrite = null
                     showSaved()
                 }
             }
-            // Only the server can tell that an account really has no data yet.
+            // Only the server can tell that an account really has no data yet. If there was data
+            // before, the account is being deleted and must not be set up again.
             !update.isFromCache && !hasStartedGame -> {
                 hasStartedGame = true
                 startGame(uid)

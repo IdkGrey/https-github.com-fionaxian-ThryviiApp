@@ -30,8 +30,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** What the sign-up and login screens show while Firebase is checking, or after it says no. */
-data class AuthUiState(val isLoading: Boolean = false, val error: String? = null)
+/**
+ * What the account screens show while Firebase is checking, or after it says no. [message] is good
+ * news, such as "check your email".
+ */
+data class AuthUiState(
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val message: String? = null
+)
 
 /** Sign-in / onboarding. Shared by the whole nav graph (created once in ThryviiNavHost). */
 class SessionViewModel(private val repo: SessionRepository) : ViewModel() {
@@ -45,9 +52,9 @@ class SessionViewModel(private val repo: SessionRepository) : ViewModel() {
     private val mutableAuthUi = MutableStateFlow(AuthUiState())
     val authUi: StateFlow<AuthUiState> = mutableAuthUi.asStateFlow()
 
-    /** Called when a sign-up or login screen opens, so an old error doesn't follow the user. */
+    /** Called when an account screen opens, so an old error doesn't follow the user. */
     fun clearAuthError() {
-        mutableAuthUi.value = mutableAuthUi.value.copy(error = null)
+        mutableAuthUi.value = mutableAuthUi.value.copy(error = null, message = null)
     }
 
     /** Keeps the email for the password screen. Returns false (and shows why) if it isn't valid. */
@@ -72,6 +79,40 @@ class SessionViewModel(private val repo: SessionRepository) : ViewModel() {
             !isValidEmail(email) -> showError(INVALID_EMAIL)
             password.isEmpty() -> showError("Please enter your password.")
             else -> authenticate(onSuccess) { repo.signIn(email, password) }
+        }
+    }
+
+    fun resetPassword(email: String) {
+        if (mutableAuthUi.value.isLoading) return
+        if (!isValidEmail(email)) {
+            showError("Enter your email above, then tap \"Forgot password?\" again.")
+            return
+        }
+        mutableAuthUi.value = AuthUiState(message = "Sending the email...")
+        viewModelScope.launch {
+            val error = repo.resetPassword(email)
+            mutableAuthUi.value = if (error == null) {
+                AuthUiState(
+                    message = "If that email has an account, a reset link is on its way. " +
+                        "Check your spam folder too."
+                )
+            } else {
+                AuthUiState(error = error)
+            }
+        }
+    }
+
+    fun deleteAccount(password: String, onSuccess: () -> Unit) {
+        if (mutableAuthUi.value.isLoading) return
+        if (password.isEmpty()) {
+            showError("Please enter your password.")
+            return
+        }
+        mutableAuthUi.value = AuthUiState(isLoading = true)
+        viewModelScope.launch {
+            val error = repo.deleteAccount(password)
+            mutableAuthUi.value = AuthUiState(error = error)
+            if (error == null) onSuccess()
         }
     }
 

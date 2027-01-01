@@ -7,7 +7,7 @@ Built with Kotlin and Jetpack Compose, based on a Figma design.
 
 ## Features
 
-- Email and password accounts
+- Email and password accounts, with password reset and account deletion
 - Coins, garden, journal and quests saved to your account in the cloud
 - Garden setup with a starter seed and avatar
 - Place, move and remove plants and decorations

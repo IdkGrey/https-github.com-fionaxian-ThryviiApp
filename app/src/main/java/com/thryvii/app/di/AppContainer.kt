@@ -25,6 +25,7 @@ import com.thryvii.app.data.state.AppStateStore
 import com.thryvii.app.data.state.DataStoreStateStore
 import com.thryvii.app.data.state.FirestoreStateStore
 import com.thryvii.app.data.state.InMemoryStateStore
+import com.thryvii.app.data.state.update
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -73,7 +74,16 @@ class AppContainer(
         }
 
     val session: SessionRepository =
-        if (useFirebase) FirebaseSessionRepository() else DefaultSessionRepository(store)
+        if (useFirebase) {
+            FirebaseSessionRepository(
+                onAccountDeleted = { uid ->
+                    // Also remove the copy from before cloud saving, if it belonged to them.
+                    phoneStore.update { if (it.importedTo == uid) AppState(importedTo = uid) else it }
+                }
+            )
+        } else {
+            DefaultSessionRepository(store)
+        }
     val wallet: WalletRepository = DefaultWalletRepository(store)
     val garden: GardenRepository = DefaultGardenRepository(store)
     val journal: JournalRepository = DefaultJournalRepository(store)

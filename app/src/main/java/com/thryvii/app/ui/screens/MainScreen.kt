@@ -115,6 +115,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import kotlinx.coroutines.delay
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ExitToApp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -127,6 +128,8 @@ import com.thryvii.app.data.model.QuestStatus
 import com.thryvii.app.data.DailyContent
 import com.thryvii.app.data.state.SeedData
 import com.thryvii.app.data.state.isTooLarge
+import com.thryvii.app.ui.components.FormError
+import com.thryvii.app.ui.components.LabeledField
 import com.thryvii.app.ui.drawableFor
 import com.thryvii.app.ui.viewmodel.GardenViewModel
 import com.thryvii.app.ui.viewmodel.JournalViewModel
@@ -143,7 +146,11 @@ import com.thryvii.app.ui.viewmodel.rememberViewModelFactory
 fun MainScreen(
     profile: Profile? = null,
     onAvatarClick: () -> Unit = {},
-    onLogoutClick: () -> Unit = {}
+    onLogoutClick: () -> Unit = {},
+    isDeletingAccount: Boolean = false,
+    deleteAccountError: String? = null,
+    onDeleteAccountOpen: () -> Unit = {},
+    onDeleteAccount: (password: String) -> Unit = {}
 ) {
     val density = LocalDensity.current
 
@@ -166,6 +173,7 @@ fun MainScreen(
     var isMovingItem by remember { mutableStateOf(false) }
     var showGardenFull by remember { mutableStateOf(false) }
     var showQuoteDialog by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var showSaveQuoteDialog by remember { mutableStateOf(false) }
     var showWeatherDialog by remember { mutableStateOf(false) }
     var showShopScreen by remember { mutableStateOf(false) }
@@ -517,7 +525,21 @@ fun MainScreen(
                 onLogoutClick = {
                     showSettingsPanel = false
                     onLogoutClick()
+                },
+                onDeleteAccountClick = {
+                    showSettingsPanel = false
+                    onDeleteAccountOpen()
+                    showDeleteAccountDialog = true
                 }
+            )
+        }
+
+        if (showDeleteAccountDialog) {
+            DeleteAccountDialog(
+                isDeleting = isDeletingAccount,
+                error = deleteAccountError,
+                onDelete = onDeleteAccount,
+                onDismiss = { showDeleteAccountDialog = false }
             )
         }
 
@@ -854,7 +876,8 @@ private fun SettingsPanel(
     username: String,
     onDismiss: () -> Unit,
     onAvatarClick: () -> Unit,
-    onLogoutClick: () -> Unit
+    onLogoutClick: () -> Unit,
+    onDeleteAccountClick: () -> Unit
 ) {
         Box(
             modifier = Modifier
@@ -872,6 +895,7 @@ private fun SettingsPanel(
                             WindowInsetsSides.Start + WindowInsetsSides.Top + WindowInsetsSides.Bottom
                         )
                     )
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 20.dp)
             ) {
                 // Close button
@@ -923,8 +947,85 @@ private fun SettingsPanel(
                 SettingsRow(icon = Icons.Outlined.Help, label = "Help Center", onClick = {})
                 Spacer(modifier = Modifier.height(12.dp))
                 SettingsRow(icon = Icons.Outlined.ExitToApp, label = "Log out", onClick = onLogoutClick)
+                Spacer(modifier = Modifier.height(12.dp))
+                SettingsRow(
+                    icon = Icons.Outlined.Delete,
+                    label = "Delete account",
+                    onClick = onDeleteAccountClick
+                )
             }
         }
+}
+
+/** Asks for the password before deleting, so it can't happen by accident or on a borrowed phone. */
+@Composable
+private fun DeleteAccountDialog(
+    isDeleting: Boolean,
+    error: String?,
+    onDelete: (password: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ScrimBlack)
+            .clickable(enabled = !isDeleting, onClick = onDismiss)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 380.dp)
+                .clickable { } // keeps taps from reaching the scrim
+                .clip(RoundedCornerShape(10.dp))
+                .background(CardCream)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp)
+        ) {
+            Text(text = "Delete your account?", fontFamily = JuaFontFamily, fontSize = 20.sp, color = TextBlack)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "This deletes your garden, coins, quests and journal for good. It can't be undone.",
+                fontFamily = JuaFontFamily,
+                fontSize = 15.sp,
+                color = TextBlack
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            LabeledField(
+                label = "ENTER YOUR PASSWORD",
+                value = password,
+                onValueChange = { password = it },
+                isPassword = true
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            FormError(error)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "CANCEL",
+                    fontFamily = JuaFontFamily,
+                    fontSize = 16.sp,
+                    color = TextBlack,
+                    modifier = Modifier
+                        .clickable(enabled = !isDeleting, onClick = onDismiss)
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                )
+                PrimaryActionButton(
+                    text = if (isDeleting) "DELETING..." else "DELETE",
+                    enabled = !isDeleting,
+                    onClick = { onDelete(password) },
+                    fillWidth = false,
+                    height = 40.dp,
+                    fontSize = 16.sp,
+                    horizontalContentPadding = 20.dp
+                )
+            }
+        }
+    }
 }
 
 /** One row in the Settings panel. Darkens on hover. */

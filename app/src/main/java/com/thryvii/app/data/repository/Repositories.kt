@@ -32,6 +32,18 @@ interface SessionRepository {
     suspend fun saveAvatar(hairstyleIndex: Int, colorIndex: Int)
 
     suspend fun signOut()
+
+    /**
+     * Emails a link for choosing a new password. Returns a message to show if it failed, or null
+     * if it worked. Also null for an unknown email, so nobody can test which emails have accounts.
+     */
+    suspend fun resetPassword(email: String): String?
+
+    /**
+     * Permanently deletes the account and everything saved in it, then signs out. Returns a
+     * message to show if it failed, or null if it worked.
+     */
+    suspend fun deleteAccount(password: String): String?
 }
 
 interface WalletRepository {

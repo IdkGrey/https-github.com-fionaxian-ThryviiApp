@@ -3,6 +3,7 @@ package com.thryvii.app.data.repository
 import android.util.Log
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -14,6 +15,7 @@ import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.thryvii.app.data.model.Profile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,10 +32,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Real accounts. Firebase Authentication checks the email and password, and the player's
  * profile is stored in Firestore at users/{uid}. Passwords are never saved by the app.
+ *
+ * [onAccountDeleted] gets the user id, to clear anything else kept about that account.
  */
 class FirebaseSessionRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val onAccountDeleted: suspend (uid: String) -> Unit = {}
 ) : SessionRepository {
 
     // Firebase remembers the signed-in user between launches, so this starts with them.
@@ -74,6 +79,63 @@ class FirebaseSessionRepository(
         )
 
     override suspend fun signOut() = auth.signOut()
+
+    override suspend fun resetPassword(email: String): String? =
+        try {
+            auth.sendPasswordResetEmail(email.trim()).await()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidUserException) {
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not send the password email", e)
+            messageFor(e)
+        }
+
+    override suspend fun deleteAccount(password: String): String? {
+        val user = auth.currentUser ?: return GENERIC_ERROR
+        val email = user.email ?: return GENERIC_ERROR
+        try {
+            // Firebase only deletes an account soon after the password was entered.
+            user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            return "That password isn't right."
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not confirm the password", e)
+            return messageFor(e)
+        }
+
+        return try {
+            val isDone = withTimeoutOrNull(DELETE_TIMEOUT_MS) {
+                // The data goes first, because nobody can reach it once the account is gone.
+                deleteSavedData(user.uid)
+                user.delete().await()
+                true
+            }
+            if (isDone == true) {
+                onAccountDeleted(user.uid)
+                null
+            } else {
+                DELETE_UNFINISHED
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not delete the account", e)
+            DELETE_UNFINISHED
+        }
+    }
+
+    private suspend fun deleteSavedData(uid: String) {
+        // Deleting a document doesn't delete the collections inside it, so do the journal first.
+        // Ask the server, because this phone may not have every entry.
+        val entries = userDoc(uid).collection("journal").get(Source.SERVER).await().documents
+        entries.map { it.reference.delete() }.forEach { it.await() }
+        userDoc(uid).delete().await()
+    }
 
     private suspend fun authenticate(
         firebaseCall: suspend () -> FirebaseUser?,
@@ -152,6 +214,9 @@ class FirebaseSessionRepository(
     private companion object {
         const val TAG = "FirebaseSession"
         const val SAVE_TIMEOUT_MS = 10_000L
+        const val DELETE_TIMEOUT_MS = 60_000L
+        const val DELETE_UNFINISHED =
+            "We couldn't finish deleting your account. Check your connection and try again."
         const val WRONG_LOGIN = "Wrong email or password."
         const val GENERIC_ERROR = "Something went wrong. Please try again."
     }

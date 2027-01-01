@@ -2,6 +2,7 @@ package com.thryvii.app.ui.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import com.thryvii.app.ui.theme.BackgroundGreen
 import com.thryvii.app.ui.theme.ButtonRed
 import com.thryvii.app.ui.theme.CardCream
 import com.thryvii.app.ui.theme.JuaFontFamily
+import com.thryvii.app.ui.theme.LogoGreen
 import com.thryvii.app.ui.theme.TextBlack
 
 /** Sign In screen (Figma node 1:955). The button is disabled while [isLoading]. */
@@ -44,6 +46,8 @@ import com.thryvii.app.ui.theme.TextBlack
 fun SignInScreen(
     isLoading: Boolean = false,
     error: String? = null,
+    message: String? = null,
+    onForgotPasswordClick: (email: String) -> Unit = {},
     onLoginClick: (email: String, password: String) -> Unit = { _, _ -> }
 ) {
     var email by remember { mutableStateOf("") }
@@ -113,9 +117,28 @@ fun SignInScreen(
                         fontSize = 16.sp,
                         color = TextBlack
                     )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = "Forgot password?",
+                        fontFamily = JuaFontFamily,
+                        fontSize = 16.sp,
+                        color = ButtonRed,
+                        modifier = Modifier
+                            .clickable { onForgotPasswordClick(email) }
+                            .padding(vertical = 8.dp)
+                    )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 FormError(error)
+                if (message != null) {
+                    Text(
+                        text = message,
+                        fontFamily = JuaFontFamily,
+                        fontSize = 16.sp,
+                        color = LogoGreen,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                }
                 PrimaryActionButton(
                     text = if (isLoading) "LOGGING IN..." else "LOG IN",
                     enabled = !isLoading,

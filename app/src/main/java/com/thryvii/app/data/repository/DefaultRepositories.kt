@@ -73,6 +73,14 @@ class DefaultSessionRepository(private val store: AppStateStore) : SessionReposi
     }
 
     override suspend fun signOut() = store.update { s -> s.copy(profile = null) }
+
+    override suspend fun resetPassword(email: String): String? =
+        "Any password works while Firebase is turned off."
+
+    override suspend fun deleteAccount(password: String): String? {
+        store.update { AppState() }
+        return null
+    }
 }
 
 class DefaultWalletRepository(private val store: AppStateStore) : WalletRepository {
