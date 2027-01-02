@@ -6,6 +6,7 @@ import com.thryvii.app.data.model.PlacedItem
 import com.thryvii.app.data.model.Profile
 import com.thryvii.app.data.model.PurchaseResult
 import com.thryvii.app.data.model.Quest
+import com.thryvii.app.data.model.WaterResult
 import kotlinx.coroutines.flow.Flow
 
 /** Who is signed in and how far through onboarding they are. */
@@ -56,6 +57,9 @@ interface GardenRepository {
     val inventory: Flow<Map<String, Int>>
     val placed: Flow<List<PlacedItem>>
 
+    /** Ids of the plants that can be watered today. */
+    val thirsty: Flow<Set<Long>>
+
     /**
      * Buys a shop item or mystery bag by catalog key. Debits the wallet and adds to the
      * inventory in one atomic step, so a failed purchase never costs coins or gives an item.
@@ -73,6 +77,9 @@ interface GardenRepository {
 
     /** Takes an item out of the garden and puts it back in the inventory. */
     suspend fun remove(placedId: Long)
+
+    /** Waters a plant, once a day at most. Pays coins when it reaches full size. */
+    suspend fun water(placedId: Long): WaterResult
 }
 
 interface JournalRepository {

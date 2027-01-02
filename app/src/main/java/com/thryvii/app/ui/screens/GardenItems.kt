@@ -28,11 +28,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.thryvii.app.R
 import com.thryvii.app.data.Catalog
 import com.thryvii.app.data.GardenCell
 import com.thryvii.app.data.GardenGrid
+import com.thryvii.app.data.PlantGrowth
+import com.thryvii.app.data.PlantStage
 import com.thryvii.app.data.model.PlacedItem
 import com.thryvii.app.ui.drawableFor
 import com.thryvii.app.ui.theme.CardCream
@@ -45,15 +49,19 @@ import kotlinx.coroutines.withContext
 /**
  * The player's plants and decorations, drawn over the background. Must fill the same box as the
  * background image so the squares line up with the grid in the art.
+ *
+ * While editing, tapping an item selects it. Otherwise, tapping a growing plant waters it.
  */
 @Composable
 fun GardenItemsLayer(
     placed: List<PlacedItem>,
+    thirsty: Set<Long>,
     isEditing: Boolean,
     selectedId: Long?,
     isMoving: Boolean,
     onSelect: (Long?) -> Unit,
-    onMoveTo: (GardenCell) -> Unit
+    onMoveTo: (GardenCell) -> Unit,
+    onWater: (Long) -> Unit
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // Same math as ContentScale.Crop, which the background uses.
@@ -89,6 +97,7 @@ fun GardenItemsLayer(
         // Lower rows are drawn last so they overlap the ones behind them.
         placed.filter { it.cell != null }.sortedBy { it.row }.forEach { item ->
             val cell = item.cell ?: return@forEach
+            val stage = PlantGrowth.stage(item)
             key(item.id) {
                 Box(
                     modifier = squareAt(cell)
@@ -106,21 +115,35 @@ fun GardenItemsLayer(
                                 Modifier.clickable {
                                     onSelect(if (item.id == selectedId) null else item.id)
                                 }
+                            } else if (stage != PlantStage.FULL) {
+                                Modifier.clickable { onWater(item.id) }
                             } else {
                                 Modifier
                             }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    val image = itemImage(drawableFor(item.key))
+                    val image = itemImage(
+                        if (stage == PlantStage.SPROUT) R.drawable.plant_sprout else drawableFor(item.key)
+                    )
+                    val imageScale = if (stage == PlantStage.SMALL) SMALL_PLANT_SCALE else IMAGE_SCALE
                     if (image != null) {
                         Image(
                             bitmap = image,
                             contentDescription = Catalog.item(item.key)?.label,
                             // The art has empty space around it, so draw it larger than the square.
                             modifier = Modifier.requiredSize(
-                                with(density) { (GardenGrid.CELL_SIZE * scale * IMAGE_SCALE).toDp() }
+                                with(density) { (GardenGrid.CELL_SIZE * scale * imageScale).toDp() }
                             )
+                        )
+                    }
+                    if (!isEditing && item.id in thirsty) {
+                        Image(
+                            painter = painterResource(R.drawable.icon_water_drop),
+                            contentDescription = "Needs water",
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(with(density) { (GardenGrid.CELL_SIZE * scale * DROP_SCALE).toDp() })
                         )
                     }
                 }
@@ -156,6 +179,8 @@ fun GardenHint(text: String, modifier: Modifier = Modifier) {
 }
 
 private const val IMAGE_SCALE = 1.5f
+private const val SMALL_PLANT_SCALE = 0.9f
+private const val DROP_SCALE = 0.36f
 private val CellShape = RoundedCornerShape(6.dp)
 
 /** Loads item art in the background. Null until it's ready. */

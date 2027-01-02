@@ -44,7 +44,11 @@ data class PlacedItem(
     val id: Long,
     val key: String,
     val col: Int? = null,
-    val row: Int? = null
+    val row: Int? = null,
+    /** How many days it has been watered. Null for decorations and plants that don't need to grow. */
+    val waterings: Int? = null,
+    /** The last day it was watered, like "2027-01-31". */
+    val wateredDay: String? = null
 ) {
     /** Null for items that don't have a square yet. */
     val cell: GardenCell?
@@ -55,6 +59,14 @@ sealed interface PurchaseResult {
     data class Success(val received: CatalogItem, val price: Int) : PurchaseResult
     object NotEnoughCoins : PurchaseResult
     object UnknownItem : PurchaseResult
+}
+
+sealed interface WaterResult {
+    data class Watered(val daysLeft: Int) : WaterResult
+    data class FullyGrown(val rewardCoins: Int) : WaterResult
+    object AlreadyWatered : WaterResult
+    /** Already full size, a decoration, or no longer in the garden. */
+    object NotGrowing : WaterResult
 }
 
 enum class EntryType { DRAWING, WRITING }

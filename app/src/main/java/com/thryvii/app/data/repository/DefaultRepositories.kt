@@ -3,12 +3,15 @@ package com.thryvii.app.data.repository
 import com.thryvii.app.data.Catalog
 import com.thryvii.app.data.GardenCell
 import com.thryvii.app.data.GardenGrid
+import com.thryvii.app.data.PlantGrowth
+import com.thryvii.app.data.PlantStage
 import com.thryvii.app.data.model.JournalEntry
 import com.thryvii.app.data.model.PlacedItem
 import com.thryvii.app.data.model.Profile
 import com.thryvii.app.data.model.PurchaseResult
 import com.thryvii.app.data.model.Quest
 import com.thryvii.app.data.model.QuestStatus
+import com.thryvii.app.data.model.WaterResult
 import com.thryvii.app.data.state.AppState
 import com.thryvii.app.data.state.AppStateStore
 import com.thryvii.app.data.state.SeedData
@@ -92,13 +95,21 @@ class DefaultWalletRepository(private val store: AppStateStore) : WalletReposito
     }
 }
 
-class DefaultGardenRepository(private val store: AppStateStore) : GardenRepository {
+class DefaultGardenRepository(
+    private val store: AppStateStore,
+    private val today: () -> String = ::currentDay
+) : GardenRepository {
 
     override val inventory: Flow<Map<String, Int>> =
         store.state.map { it.inventory }.distinctUntilChanged()
 
     override val placed: Flow<List<PlacedItem>> =
         store.state.map { GardenGrid.withCells(it.placed) }.distinctUntilChanged()
+
+    override val thirsty: Flow<Set<Long>> =
+        combine(store.state, dayChanges(today)) { state, day ->
+            state.placed.filter { PlantGrowth.needsWater(it, day) }.map { it.id }.toSet()
+        }.distinctUntilChanged()
 
     override suspend fun purchase(catalogKey: String): PurchaseResult =
         store.transact { s ->
@@ -127,9 +138,16 @@ class DefaultGardenRepository(private val store: AppStateStore) : GardenReposito
             if (owned <= 0 || cell == null) {
                 s to null
             } else {
+                val item = PlacedItem(
+                    id = s.nextPlacedId,
+                    key = itemKey,
+                    col = cell.col,
+                    row = cell.row,
+                    waterings = if (itemKey.startsWith("plant_")) 0 else null
+                )
                 s.copy(
                     inventory = s.inventory + (itemKey to owned - 1),
-                    placed = placed + PlacedItem(s.nextPlacedId, itemKey, cell.col, cell.row),
+                    placed = placed + item,
                     nextPlacedId = s.nextPlacedId + 1
                 ) to s.nextPlacedId
             }
@@ -158,6 +176,29 @@ class DefaultGardenRepository(private val store: AppStateStore) : GardenReposito
             placed = placed - item
         )
     }
+
+    override suspend fun water(placedId: Long): WaterResult =
+        store.transact { s ->
+            val day = today()
+            val item = s.placed.firstOrNull { it.id == placedId }
+            if (item == null || PlantGrowth.stage(item) == PlantStage.FULL) {
+                return@transact s to WaterResult.NotGrowing
+            }
+            if (!PlantGrowth.needsWater(item, day)) {
+                return@transact s to WaterResult.AlreadyWatered
+            }
+            val watered = item.copy(waterings = (item.waterings ?: 0) + 1, wateredDay = day)
+            val isGrown = PlantGrowth.stage(watered) == PlantStage.FULL
+            val next = s.copy(
+                coins = if (isGrown) s.coins + PlantGrowth.REWARD_COINS else s.coins,
+                placed = s.placed.map { if (it.id == placedId) watered else it }
+            )
+            next to if (isGrown) {
+                WaterResult.FullyGrown(PlantGrowth.REWARD_COINS)
+            } else {
+                WaterResult.Watered(PlantGrowth.WATERINGS_TO_GROW - (watered.waterings ?: 0))
+            }
+        }
 }
 
 class DefaultJournalRepository(private val store: AppStateStore) : JournalRepository {
@@ -215,16 +256,8 @@ class DefaultQuestRepository(
     private val today: () -> String = ::currentDay
 ) : QuestRepository {
 
-    // Checks the date regularly, so the list also resets if the app is open at midnight.
-    private val day: Flow<String> = flow {
-        while (true) {
-            emit(today())
-            delay(DAY_CHECK_MS)
-        }
-    }.distinctUntilChanged()
-
     override val quests: Flow<List<Quest>> =
-        combine(store.state, day) { state, day ->
+        combine(store.state, dayChanges(today)) { state, day ->
             state.withQuestsFor(day).quests.filter { it.id !in SeedData.hiddenQuests }
         }.distinctUntilChanged()
 
@@ -243,14 +276,20 @@ class DefaultQuestRepository(
                 ) to true
             }
         }
-
-    private companion object {
-        const val DAY_CHECK_MS = 10_000L
-    }
 }
 
 private fun AppState.withQuestsFor(day: String): AppState =
     if (questDay == day) this else copy(quests = SeedData.quests, questDay = day)
+
+private const val DAY_CHECK_MS = 10_000L
+
+/** The current day. Checked regularly, so it also changes if the app is open at midnight. */
+private fun dayChanges(today: () -> String): Flow<String> = flow {
+    while (true) {
+        emit(today())
+        delay(DAY_CHECK_MS)
+    }
+}.distinctUntilChanged()
 
 /** Today in the phone's time zone. */
 private fun currentDay(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

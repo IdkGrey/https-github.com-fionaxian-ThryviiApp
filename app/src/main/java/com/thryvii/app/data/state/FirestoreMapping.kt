@@ -91,6 +91,8 @@ private fun PlacedItem.toFields(): Map<String, Any> = buildMap {
     put("key", key)
     col?.let { put("col", it) }
     row?.let { put("row", it) }
+    waterings?.let { put("waterings", it) }
+    wateredDay?.let { put("wateredDay", it) }
 }
 
 private fun placedItem(id: Any?, fields: Any?): PlacedItem? {
@@ -99,7 +101,9 @@ private fun placedItem(id: Any?, fields: Any?): PlacedItem? {
         id = id.toString().toLongOrNull() ?: return null,
         key = item["key"] as? String ?: return null,
         col = (item["col"] as? Number)?.toInt(),
-        row = (item["row"] as? Number)?.toInt()
+        row = (item["row"] as? Number)?.toInt(),
+        waterings = (item["waterings"] as? Number)?.toInt(),
+        wateredDay = item["wateredDay"] as? String
     )
 }
 

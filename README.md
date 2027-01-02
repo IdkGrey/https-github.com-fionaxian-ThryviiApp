@@ -11,6 +11,7 @@ Built with Kotlin and Jetpack Compose, based on a Figma design.
 - Coins, garden, journal and quests saved to your account in the cloud
 - Garden setup with a starter seed and avatar
 - Place, move and remove plants and decorations
+- Plants grow from sprouts when watered once a day
 - Journal with writing and drawing entries that can be edited and deleted
 - A new quote and new journal prompts every day
 - Weather and daily quests that pay coins and reset every day
@@ -34,7 +35,6 @@ Accounts and saved data use Firebase. To run without it, set `USE_FIREBASE` to `
 
 ## Not finished yet
 
-- Plants don't grow yet.
 - The walking and "send a heart" quests are hidden until they work.
 - Only the Hairstyle category has avatar options.
 - Visiting gardens, notifications and stickers use sample data.

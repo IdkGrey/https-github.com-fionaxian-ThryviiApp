@@ -15,6 +15,7 @@ import com.thryvii.app.data.model.PlacedItem
 import com.thryvii.app.data.model.Profile
 import com.thryvii.app.data.model.PurchaseResult
 import com.thryvii.app.data.model.Quest
+import com.thryvii.app.data.model.WaterResult
 import com.thryvii.app.data.repository.AuthResult
 import com.thryvii.app.data.repository.GardenRepository
 import com.thryvii.app.data.repository.JournalRepository
@@ -170,6 +171,10 @@ class GardenViewModel(private val garden: GardenRepository) : ViewModel() {
     val placed: StateFlow<List<PlacedItem>> =
         garden.placed.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Ids of the plants that can be watered today. */
+    val thirsty: StateFlow<Set<Long>> =
+        garden.thirsty.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     private fun ownedOf(catalog: List<CatalogItem>): StateFlow<List<OwnedItem>> =
         garden.inventory
             .map { inventory ->
@@ -191,6 +196,21 @@ class GardenViewModel(private val garden: GardenRepository) : ViewModel() {
 
     fun remove(placedId: Long) {
         viewModelScope.launch { garden.remove(placedId) }
+    }
+
+    /** [onMessage] gets a short text about what happened, to show to the player. */
+    fun water(placedId: Long, onMessage: (String) -> Unit) {
+        viewModelScope.launch {
+            when (val result = garden.water(placedId)) {
+                is WaterResult.Watered -> {
+                    val days = if (result.daysLeft == 1) "1 more day" else "${result.daysLeft} more days"
+                    onMessage("Watered! $days of water to go")
+                }
+                is WaterResult.FullyGrown -> onMessage("Fully grown! +${result.rewardCoins} coins")
+                WaterResult.AlreadyWatered -> onMessage("Already watered today. Come back tomorrow!")
+                WaterResult.NotGrowing -> Unit
+            }
+        }
     }
 }
 

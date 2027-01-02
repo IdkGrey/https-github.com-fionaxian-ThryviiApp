@@ -124,6 +124,7 @@ import com.thryvii.app.data.model.Quest
 import com.thryvii.app.data.model.QuestGroup
 import com.thryvii.app.data.model.QuestStatus
 import com.thryvii.app.data.DailyContent
+import com.thryvii.app.data.PlantGrowth
 import com.thryvii.app.data.state.SeedData
 import com.thryvii.app.data.state.isTooLarge
 import com.thryvii.app.ui.components.FormError
@@ -162,6 +163,7 @@ fun MainScreen(
     val ownedPlants by gardenViewModel.ownedPlants.collectAsState()
     val ownedDecorations by gardenViewModel.ownedDecorations.collectAsState()
     val placedItems by gardenViewModel.placed.collectAsState()
+    val thirstyPlants by gardenViewModel.thirsty.collectAsState()
     val journalData by journalViewModel.entries.collectAsState()
     val journalEntries = remember(journalData) { journalData.map { it.toUi() } }
     val quests by questsViewModel.quests.collectAsState()
@@ -169,7 +171,8 @@ fun MainScreen(
     var isEditMode by remember { mutableStateOf(false) }
     var selectedItemId by remember { mutableStateOf<Long?>(null) }
     var isMovingItem by remember { mutableStateOf(false) }
-    var showGardenFull by remember { mutableStateOf(false) }
+    var gardenMessage by remember { mutableStateOf<String?>(null) }
+    var showRemovePlantDialog by remember { mutableStateOf(false) }
     var showQuoteDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var showSaveQuoteDialog by remember { mutableStateOf(false) }
@@ -210,10 +213,10 @@ fun MainScreen(
         }
     }
 
-    LaunchedEffect(showGardenFull) {
-        if (showGardenFull) {
+    LaunchedEffect(gardenMessage) {
+        if (gardenMessage != null) {
             delay(3000)
-            showGardenFull = false
+            gardenMessage = null
         }
     }
 
@@ -227,8 +230,13 @@ fun MainScreen(
         gardenViewModel.place(itemKey) { id ->
             selectedItemId = id
             isMovingItem = id != null
-            showGardenFull = id == null
+            gardenMessage = if (id == null) "Garden full. Delete an item first." else null
         }
+    }
+
+    fun removeSelectedItem() {
+        selectedItemId?.let { gardenViewModel.remove(it) }
+        selectItem(null)
     }
 
     fun openQuote() {
@@ -293,6 +301,7 @@ fun MainScreen(
 
                 GardenItemsLayer(
                     placed = placedItems,
+                    thirsty = thirstyPlants,
                     isEditing = isEditMode,
                     selectedId = selectedItemId,
                     isMoving = isMovingItem,
@@ -300,7 +309,8 @@ fun MainScreen(
                     onMoveTo = { cell ->
                         selectedItemId?.let { gardenViewModel.move(it, cell) }
                         isMovingItem = false
-                    }
+                    },
+                    onWater = { id -> gardenViewModel.water(id) { gardenMessage = it } }
                 )
             }
         }
@@ -378,10 +388,12 @@ fun MainScreen(
         )
 
         val gardenHint = when {
-            showGardenFull -> "Garden full. Delete an item first."
+            gardenMessage != null -> gardenMessage
             isMovingItem -> "Tap a square to move it there"
             isEditMode && selectedItemId == null && placedItems.isNotEmpty() ->
                 "Tap an item to move or delete it"
+            !isEditMode && placedItems.any { it.waterings == 0 } ->
+                "Tap a sprout to water it"
             else -> null
         }
         if (gardenHint != null) {
@@ -410,8 +422,12 @@ fun MainScreen(
                                 iconRes = R.drawable.icon_delete,
                                 label = "Delete",
                                 onClick = {
-                                    selectedItemId?.let { gardenViewModel.remove(it) }
-                                    selectItem(null)
+                                    val item = placedItems.firstOrNull { it.id == selectedItemId }
+                                    if (item != null && PlantGrowth.hasGrown(item)) {
+                                        showRemovePlantDialog = true
+                                    } else {
+                                        removeSelectedItem()
+                                    }
                                 }
                             )
                         }
@@ -538,6 +554,19 @@ fun MainScreen(
                 error = deleteAccountError,
                 onDelete = onDeleteAccount,
                 onDismiss = { showDeleteAccountDialog = false }
+            )
+        }
+
+        if (showRemovePlantDialog) {
+            ConfirmDialog(
+                title = "Put this plant back in your bag?",
+                text = "It will be a sprout again the next time you plant it.",
+                confirmLabel = "PUT BACK",
+                onConfirm = {
+                    showRemovePlantDialog = false
+                    removeSelectedItem()
+                },
+                onDismiss = { showRemovePlantDialog = false }
             )
         }
 
@@ -736,7 +765,7 @@ private fun WeatherDialog(onDismiss: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Plants will grow 2x as fast!",
+                text = "Water your plants every day to help them grow!",
                 fontFamily = JuaFontFamily,
                 fontSize = 15.sp,
                 color = TextBlack,
@@ -3385,17 +3414,26 @@ private fun JournalEntryViewerScreen(
         }
 
         if (showDeleteDialog) {
-            DeleteEntryDialog(
-                onDelete = { onDelete(entry) },
+            ConfirmDialog(
+                title = "Delete this entry?",
+                text = "It will be gone for good.",
+                confirmLabel = "DELETE",
+                onConfirm = { onDelete(entry) },
                 onDismiss = { showDeleteDialog = false }
             )
         }
     }
 }
 
-/** Asks before deleting an entry, because it can't be undone. */
+/** Asks before doing something that can't be undone. */
 @Composable
-private fun DeleteEntryDialog(onDelete: () -> Unit, onDismiss: () -> Unit) {
+private fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -3411,10 +3449,10 @@ private fun DeleteEntryDialog(onDelete: () -> Unit, onDismiss: () -> Unit) {
                 .background(CardCream)
                 .padding(20.dp)
         ) {
-            Text(text = "Delete this entry?", fontFamily = JuaFontFamily, fontSize = 20.sp, color = TextBlack)
+            Text(text = title, fontFamily = JuaFontFamily, fontSize = 20.sp, color = TextBlack)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "It will be gone for good.",
+                text = text,
                 fontFamily = JuaFontFamily,
                 fontSize = 15.sp,
                 color = TextBlack
@@ -3435,8 +3473,8 @@ private fun DeleteEntryDialog(onDelete: () -> Unit, onDismiss: () -> Unit) {
                         .padding(horizontal = 8.dp, vertical = 10.dp)
                 )
                 PrimaryActionButton(
-                    text = "DELETE",
-                    onClick = onDelete,
+                    text = confirmLabel,
+                    onClick = onConfirm,
                     fillWidth = false,
                     height = 40.dp,
                     fontSize = 16.sp,
