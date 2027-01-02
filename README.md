@@ -11,7 +11,7 @@ Built with Kotlin and Jetpack Compose, based on a Figma design.
 - Coins, garden, journal and quests saved to your account in the cloud
 - Garden setup with a starter seed and avatar
 - Place, move and remove plants and decorations
-- Journal with writing and drawing entries
+- Journal with writing and drawing entries that can be edited and deleted
 - A new quote and new journal prompts every day
 - Weather and daily quests that pay coins and reset every day
 - Shop with plants, decorations and mystery bags

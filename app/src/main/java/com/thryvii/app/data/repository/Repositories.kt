@@ -81,6 +81,12 @@ interface JournalRepository {
 
     /** Adds the entry on top and assigns its id, time and page number. */
     suspend fun add(entry: JournalEntry)
+
+    /** Saves changes to an entry. It keeps its id, time and place in the journal. */
+    suspend fun update(entry: JournalEntry)
+
+    /** Deletes the entry for good. Later pages move down by one. */
+    suspend fun delete(entryId: String)
 }
 
 /** Quests start over at midnight, so each one can pay its reward once a day. */

@@ -115,6 +115,7 @@ internal fun JournalEntry.toFields(): Map<String, Any?> = mapOf(
     "artKey" to artKey,
     "viewerReady" to viewerReady,
     "createdAt" to createdAt,
+    "updatedAt" to updatedAt,
     "canvasWidth" to canvasWidth?.toDouble(),
     "strokes" to strokes?.map {
         mapOf(
@@ -140,6 +141,7 @@ internal fun journalEntry(id: String, fields: Map<String, Any?>): JournalEntry =
     artKey = fields["artKey"] as? String,
     viewerReady = fields["viewerReady"] as? Boolean ?: true,
     createdAt = (fields["createdAt"] as? Number)?.toLong() ?: 0L,
+    updatedAt = (fields["updatedAt"] as? Number)?.toLong() ?: 0L,
     canvasWidth = (fields["canvasWidth"] as? Number)?.toFloat(),
     strokes = (fields["strokes"] as? List<*>)?.mapNotNull { stroke ->
         val parts = stroke as? Map<*, *> ?: return@mapNotNull null

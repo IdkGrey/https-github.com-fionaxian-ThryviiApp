@@ -163,17 +163,51 @@ class DefaultGardenRepository(private val store: AppStateStore) : GardenReposito
 class DefaultJournalRepository(private val store: AppStateStore) : JournalRepository {
 
     override val entries: Flow<List<JournalEntry>> =
-        store.state.map { it.journal }.distinctUntilChanged()
+        store.state.map { it.journal.withIds() }.distinctUntilChanged()
 
     override suspend fun add(entry: JournalEntry) = store.update { s ->
         val nextPage = (s.journal.maxOfOrNull { it.pageNumber } ?: 0) + 1
+        val now = System.currentTimeMillis()
         val saved = entry.copy(
             id = UUID.randomUUID().toString(),
-            createdAt = System.currentTimeMillis(),
+            createdAt = now,
+            updatedAt = now,
             pageNumber = nextPage
         )
         s.copy(journal = listOf(saved) + s.journal)
     }
+
+    override suspend fun update(entry: JournalEntry) = store.update { s ->
+        val journal = s.journal.withIds()
+        val current = journal.firstOrNull { it.id == entry.id }
+        val edited = entry.copy(
+            updatedAt = maxOf(System.currentTimeMillis(), (current?.updatedAt ?: 0L) + 1)
+        )
+        if (current != null) {
+            val inPlace = edited.copy(
+                createdAt = current.createdAt,
+                pageNumber = current.pageNumber
+            )
+            s.copy(journal = journal.map { if (it.id == entry.id) inPlace else it })
+        } else {
+            // It was deleted on another device in the meantime. Keep what was just written.
+            s.copy(journal = listOf(edited) + journal)
+        }
+    }
+
+    override suspend fun delete(entryId: String) = store.update { s ->
+        val journal = s.journal.withIds()
+        val deleted = journal.firstOrNull { it.id == entryId } ?: return@update s
+        s.copy(
+            journal = (journal - deleted).map {
+                if (it.pageNumber > deleted.pageNumber) it.copy(pageNumber = it.pageNumber - 1) else it
+            }
+        )
+    }
+
+    /** Entries saved before the journal had ids get one from their page number. */
+    private fun List<JournalEntry>.withIds(): List<JournalEntry> =
+        map { if (it.id.isEmpty()) it.copy(id = "page-${it.pageNumber}") else it }
 }
 
 class DefaultQuestRepository(

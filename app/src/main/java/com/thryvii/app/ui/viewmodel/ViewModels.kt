@@ -231,6 +231,14 @@ class JournalViewModel(private val repo: JournalRepository) : ViewModel() {
     fun save(entry: JournalEntry) {
         viewModelScope.launch { repo.add(entry) }
     }
+
+    fun update(entry: JournalEntry) {
+        viewModelScope.launch { repo.update(entry) }
+    }
+
+    fun delete(entryId: String) {
+        viewModelScope.launch { repo.delete(entryId) }
+    }
 }
 
 class QuestsViewModel(private val repo: QuestRepository) : ViewModel() {

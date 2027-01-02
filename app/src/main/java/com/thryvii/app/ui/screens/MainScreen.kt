@@ -74,9 +74,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.text.TextStyle
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -626,6 +624,8 @@ fun MainScreen(
                         else SeedData.QUEST_WEATHER_MEMORY
                     )
                 },
+                onUpdate = { entry -> journalViewModel.update(entry.toData()) },
+                onDelete = { entry -> journalViewModel.delete(entry.id) },
                 onClose = { showJournalScreen = false }
             )
         }
@@ -2272,7 +2272,10 @@ internal data class JournalEntry(
     // Strokes for drawings made in the app. Null for writing and for the sample art.
     val strokes: List<DrawnStroke>? = null,
     // Width in pixels of the canvas they were drawn on.
-    val canvasWidth: Float? = null
+    val canvasWidth: Float? = null,
+    // Both are empty until the repository saves the entry.
+    val id: String = "",
+    val createdAt: Long = 0L
 )
 
 /** One stroke on the drawing canvas: its points, color and width. */
@@ -2291,6 +2294,8 @@ private fun JournalScreen(
     entries: List<JournalEntry>,
     start: JournalStart,
     onSave: (JournalEntry) -> Unit,
+    onUpdate: (JournalEntry) -> Unit,
+    onDelete: (JournalEntry) -> Unit,
     onClose: () -> Unit
 ) {
     // The journal is designed for portrait, so rotate while it's open and go back to landscape when
@@ -2323,12 +2328,15 @@ private fun JournalScreen(
             }
         )
     }
-    var viewingEntryIndex by remember { mutableStateOf<Int?>(null) }
+    // Kept by id, because positions change when entries are added or deleted on another device.
+    var viewingEntryId by remember { mutableStateOf<String?>(null) }
+    var editingEntry by remember { mutableStateOf<JournalEntry?>(null) }
 
     val currentEditorMode = entryEditorMode
     if (currentEditorMode != null) {
         JournalEntryEditorScreen(
             mode = currentEditorMode,
+            editing = null,
             questPrompt = questPrompt,
             onClose = {
                 entryEditorMode = null
@@ -2339,12 +2347,31 @@ private fun JournalScreen(
         return
     }
 
-    val currentViewingIndex = viewingEntryIndex
-    if (currentViewingIndex != null) {
+    val currentEditing = editingEntry
+    if (currentEditing != null) {
+        // Closing returns to the entry, which is still set in viewingEntryId.
+        JournalEntryEditorScreen(
+            mode = currentEditing.type,
+            editing = currentEditing,
+            questPrompt = null,
+            onClose = { editingEntry = null },
+            onSave = onUpdate
+        )
+        return
+    }
+
+    val viewingIndex = entries.indexOfFirst { it.id == viewingEntryId }
+    if (viewingIndex >= 0) {
         JournalEntryViewerScreen(
             entries = entries,
-            initialIndex = currentViewingIndex,
-            onClose = { viewingEntryIndex = null }
+            index = viewingIndex,
+            onShow = { viewingEntryId = entries[it].id },
+            onEdit = { editingEntry = it },
+            onDelete = {
+                viewingEntryId = null
+                onDelete(it)
+            },
+            onClose = { viewingEntryId = null }
         )
         return
     }
@@ -2393,14 +2420,16 @@ private fun JournalScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 100.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 28.dp),
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    // Room to scroll the last entry above the CREATE NEW button.
+                    .padding(start = 28.dp, end = 28.dp, bottom = 90.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                entries.forEachIndexed { index, entry ->
+                entries.forEach { entry ->
                     JournalEntryCard(
                         entry = entry,
-                        onClick = { if (entry.viewerReady) viewingEntryIndex = index }
+                        onClick = { if (entry.viewerReady) viewingEntryId = entry.id }
                     )
                 }
             }
@@ -2575,34 +2604,40 @@ private fun CreateEntryOption(iconRes: Int, label: String, onClick: () -> Unit) 
 internal enum class EntryEditorMode { DRAWING, WRITING }
 
 /**
- * Editor for new entries. Drawing and Writing share the header, title and toolbar layout. Writing
- * has a text field and Drawing has a canvas with pencil, eraser, color, undo and redo.
+ * Editor for new entries, or for changing one that is already saved ([editing]). Drawing and
+ * Writing share the header, title and toolbar layout. Writing has a text field and Drawing has a
+ * canvas with pencil, eraser, color, undo and redo.
  */
 @Composable
 private fun JournalEntryEditorScreen(
     mode: EntryEditorMode,
+    editing: JournalEntry?,
     questPrompt: String?,
     onClose: () -> Unit,
     onSave: (JournalEntry) -> Unit
 ) {
     // Remembered, so it doesn't change if midnight passes while writing.
     val prompt = remember {
-        val topic = questPrompt ?: when (mode) {
-            EntryEditorMode.DRAWING -> DailyContent.drawingPrompt()
-            EntryEditorMode.WRITING -> DailyContent.writingPrompt()
+        editing?.prompt ?: run {
+            val topic = questPrompt ?: when (mode) {
+                EntryEditorMode.DRAWING -> DailyContent.drawingPrompt()
+                EntryEditorMode.WRITING -> DailyContent.writingPrompt()
+            }
+            "Today's Prompt: $topic"
         }
-        "Today's Prompt: $topic"
     }
     val typeLabel = if (mode == EntryEditorMode.DRAWING) "Art" else "Writing"
-    val dateLabel = remember { SimpleDateFormat("M/d/yy", Locale.getDefault()).format(Date()) }
+    val dateLabel = remember { editing?.date ?: journalDate() }
 
     // What SAVE stores. Body text is for Writing and strokes are for Drawing.
-    var titleText by remember { mutableStateOf("") }
-    var bodyText by remember { mutableStateOf("") }
+    var titleText by remember { mutableStateOf(editing?.title.orEmpty()) }
+    var bodyText by remember { mutableStateOf(editing?.fullBody.orEmpty()) }
 
     // Finished strokes, the stroke being drawn, and undone strokes that Redo can restore. Drawing a
     // new stroke clears the redo list.
-    val strokes = remember { mutableStateListOf<DrawnStroke>() }
+    val strokes = remember {
+        mutableStateListOf<DrawnStroke>().apply { addAll(editing?.strokes.orEmpty()) }
+    }
     val redoStack = remember { mutableStateListOf<DrawnStroke>() }
     val currentPoints = remember { mutableStateListOf<Offset>() }
     var currentColor by remember { mutableStateOf(Color.Black) }
@@ -2610,7 +2645,7 @@ private fun JournalEntryEditorScreen(
     var showColorPicker by remember { mutableStateOf(false) }
     val pencilWidth = 4.dp
     val eraserWidth = 20.dp
-    var canvasWidth by remember { mutableStateOf(0f) }
+    var canvasWidth by remember { mutableStateOf(editing?.canvasWidth ?: 0f) }
     var saveError by remember { mutableStateOf<String?>(null) }
     // Points closer together than this look the same and only make the saved drawing bigger.
     val minPointDistance = with(LocalDensity.current) { 2.dp.toPx() }
@@ -2627,9 +2662,23 @@ private fun JournalEntryEditorScreen(
         )
     }
 
+    // Keeps the drawing in proportion when the canvas has a different width than before, such as
+    // when editing it on another device.
+    fun onCanvasResized(newWidth: Float) {
+        if (canvasWidth > 0f && newWidth > 0f && canvasWidth != newWidth) {
+            val ratio = newWidth / canvasWidth
+            listOf(strokes, redoStack).forEach { list ->
+                val resized = list.map { it.copy(points = it.points.map { point -> point * ratio }) }
+                list.clear()
+                list.addAll(resized)
+            }
+        }
+        canvasWidth = newWidth
+    }
+
     fun saveAndClose() {
         val trimmedTitle = titleText.trim()
-        val newEntry = JournalEntry(
+        val written = JournalEntry(
             title = trimmedTitle.ifEmpty { "Untitled Entry" },
             caption = "Today, ${if (mode == EntryEditorMode.DRAWING) "art" else "writing"}",
             // The repository assigns the real page number when the entry is saved.
@@ -2653,6 +2702,13 @@ private fun JournalEntryEditorScreen(
             strokes = if (mode == EntryEditorMode.DRAWING) strokes.toList() else null,
             canvasWidth = canvasWidth.takeIf { mode == EntryEditorMode.DRAWING && it > 0f }
         )
+        val newEntry = editing?.copy(
+            title = written.title,
+            preview = written.preview,
+            fullBody = written.fullBody,
+            strokes = written.strokes,
+            canvasWidth = written.canvasWidth
+        ) ?: written
         if (newEntry.toData().isTooLarge()) {
             saveError = if (mode == EntryEditorMode.DRAWING) {
                 "This drawing is too detailed to save. Try undoing a few strokes."
@@ -2697,7 +2753,7 @@ private fun JournalEntryEditorScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Trash closes without saving.
+                // Closes without saving. An arrow when editing, so it doesn't look like Delete.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2706,8 +2762,10 @@ private fun JournalEntryEditorScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Image(
-                        painter = painterResource(R.drawable.icon_delete),
-                        contentDescription = "Discard",
+                        painter = painterResource(
+                            if (editing == null) R.drawable.icon_delete else R.drawable.icon_arrow_back
+                        ),
+                        contentDescription = if (editing == null) "Discard" else "Cancel editing",
                         modifier = Modifier
                             .size(28.dp)
                             .clickable(onClick = onClose)
@@ -2861,7 +2919,7 @@ private fun JournalEntryEditorScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
-                                    .onSizeChanged { canvasWidth = it.width.toFloat() }
+                                    .onSizeChanged { onCanvasResized(it.width.toFloat()) }
                                     .clip(RoundedCornerShape(8.dp))
                                     .border(1.dp, PriceBorderGray, RoundedCornerShape(8.dp))
                             )
@@ -3076,17 +3134,20 @@ private fun EditorTool(
 }
 
 /**
- * Read-only view of a saved entry. The chevrons at the bottom page through all entries. Entries
- * with viewerReady = false show their preview text.
+ * Shows a saved entry, with buttons to edit or delete it. The chevrons at the bottom page through
+ * all entries.
  */
 @Composable
 private fun JournalEntryViewerScreen(
     entries: List<JournalEntry>,
-    initialIndex: Int,
+    index: Int,
+    onShow: (index: Int) -> Unit,
+    onEdit: (JournalEntry) -> Unit,
+    onDelete: (JournalEntry) -> Unit,
     onClose: () -> Unit
 ) {
-    var index by remember { mutableStateOf(initialIndex) }
     val entry = entries[index]
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -3120,11 +3181,12 @@ private fun JournalEntryViewerScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Back to the journal list
+                // Back to the journal list, edit and delete
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Image(
                         painter = painterResource(R.drawable.icon_arrow_back),
@@ -3132,6 +3194,25 @@ private fun JournalEntryViewerScreen(
                         modifier = Modifier
                             .size(30.dp)
                             .clickable(onClick = onClose)
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    // The sample art is a picture, so there is nothing to edit.
+                    if (entry.artRes == null) {
+                        Image(
+                            painter = painterResource(R.drawable.icon_edit),
+                            contentDescription = "Edit",
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clickable { onEdit(entry) }
+                        )
+                        Spacer(modifier = Modifier.width(20.dp))
+                    }
+                    Image(
+                        painter = painterResource(R.drawable.icon_delete),
+                        contentDescription = "Delete",
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clickable { showDeleteDialog = true }
                     )
                 }
 
@@ -3273,7 +3354,7 @@ private fun JournalEntryViewerScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(ButtonRed)
                             .border(2.dp, Color.Black, RoundedCornerShape(10.dp))
-                            .clickable(enabled = canGoBack) { index-- },
+                            .clickable(enabled = canGoBack) { onShow(index - 1) },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -3289,7 +3370,7 @@ private fun JournalEntryViewerScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(ButtonRed)
                             .border(2.dp, Color.Black, RoundedCornerShape(10.dp))
-                            .clickable(enabled = canGoForward) { index++ },
+                            .clickable(enabled = canGoForward) { onShow(index + 1) },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -3300,6 +3381,67 @@ private fun JournalEntryViewerScreen(
                         )
                     }
                 }
+            }
+        }
+
+        if (showDeleteDialog) {
+            DeleteEntryDialog(
+                onDelete = { onDelete(entry) },
+                onDismiss = { showDeleteDialog = false }
+            )
+        }
+    }
+}
+
+/** Asks before deleting an entry, because it can't be undone. */
+@Composable
+private fun DeleteEntryDialog(onDelete: () -> Unit, onDismiss: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ScrimBlack)
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 300.dp)
+                .clickable { } // keeps taps from reaching the scrim
+                .clip(RoundedCornerShape(10.dp))
+                .background(CardCream)
+                .padding(20.dp)
+        ) {
+            Text(text = "Delete this entry?", fontFamily = JuaFontFamily, fontSize = 20.sp, color = TextBlack)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "It will be gone for good.",
+                fontFamily = JuaFontFamily,
+                fontSize = 15.sp,
+                color = TextBlack
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "CANCEL",
+                    fontFamily = JuaFontFamily,
+                    fontSize = 16.sp,
+                    color = TextBlack,
+                    modifier = Modifier
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                )
+                PrimaryActionButton(
+                    text = "DELETE",
+                    onClick = onDelete,
+                    fillWidth = false,
+                    height = 40.dp,
+                    fontSize = 16.sp,
+                    horizontalContentPadding = 20.dp
+                )
             }
         }
     }

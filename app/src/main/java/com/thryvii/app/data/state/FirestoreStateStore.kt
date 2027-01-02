@@ -51,8 +51,11 @@ class FirestoreStateStore(
     private var savedGame: Map<*, *>? = null
     private var savedEntries: List<JournalEntry>? = null
 
-    /** Entries written here that Firestore hasn't listed yet. */
-    private var newEntries: List<JournalEntry> = emptyList()
+    /**
+     * Entries added, edited or deleted (null) here that Firestore's list doesn't show yet, by id.
+     * They are shown instead of the older version in the list.
+     */
+    private var changedEntries: Map<String, JournalEntry?> = emptyMap()
 
     /**
      * Marks the last change made here. Updates from Firestore are skipped until one includes it,
@@ -82,7 +85,8 @@ class FirestoreStateStore(
             val (new, result) = block(old)
             currentUser?.let { uid ->
                 save(uid, old, new)
-                mutableState.value = new
+                mutableState.value =
+                    if (new.journal == old.journal) new else new.copy(journal = numbered(new.journal))
             }
             result
         }
@@ -93,7 +97,7 @@ class FirestoreStateStore(
         hasStartedGame = false
         savedGame = null
         savedEntries = null
-        newEntries = emptyList()
+        changedEntries = emptyMap()
         lastWrite = null
         mutableLoaded.value = false
         mutableState.value = NOTHING
@@ -103,8 +107,9 @@ class FirestoreStateStore(
         val changes = gameChanges(old, new)
         if (changes.isNotEmpty()) writeGame(uid, changes)
 
-        val oldIds = old.journal.map { it.id }.toSet()
-        new.journal.filter { it.id !in oldIds }.forEach { writeEntry(uid, it) }
+        val oldVersions = old.journal.associate { it.id to it.updatedAt }
+        new.journal.filter { oldVersions[it.id] != it.updatedAt }.forEach { writeEntry(uid, it) }
+        (oldVersions.keys - new.journal.map { it.id }.toSet()).forEach { deleteEntry(uid, it) }
     }
 
     // Writes are not awaited: Firestore only finishes them once the server has answered, which
@@ -121,9 +126,26 @@ class FirestoreStateStore(
     }
 
     private fun writeEntry(uid: String, entry: JournalEntry) {
-        newEntries = newEntries + entry
+        changedEntries = changedEntries + (entry.id to entry)
         userDoc(uid).collection("journal").document(entry.id).set(entry.toFields())
             .addOnFailureListener { e -> Log.e(TAG, "Could not save a journal entry", e) }
+    }
+
+    private fun deleteEntry(uid: String, id: String) {
+        changedEntries = changedEntries + (id to null)
+        userDoc(uid).collection("journal").document(id).delete()
+            .addOnFailureListener { e ->
+                Log.e(TAG, "Could not delete a journal entry", e)
+                // It still exists, so show it again.
+                scope.launch {
+                    mutex.withLock {
+                        if (currentUser == uid) {
+                            changedEntries = changedEntries - id
+                            showSaved()
+                        }
+                    }
+                }
+            }
     }
 
     /** The server refused a change, so go back to what is saved. */
@@ -154,9 +176,10 @@ class FirestoreStateStore(
     }
 
     private suspend fun onJournalUpdate(entries: List<JournalEntry>) = mutex.withLock {
-        val ids = entries.map { it.id }.toSet()
+        val versions = entries.associate { it.id to it.updatedAt }
         savedEntries = entries
-        newEntries = newEntries.filter { it.id !in ids }
+        // Keep the changes this list doesn't include yet.
+        changedEntries = changedEntries.filter { (id, entry) -> versions[id] != entry?.updatedAt }
         showSaved()
     }
 
@@ -166,7 +189,9 @@ class FirestoreStateStore(
         val current = mutableState.value
         // While a change is on its way, keep showing it and only refresh the journal.
         val withGame = if (lastWrite == null) current.withGame(game) else current
-        mutableState.value = withGame.copy(journal = numbered(entries + newEntries))
+        val unchanged = entries.filter { it.id !in changedEntries }
+        mutableState.value =
+            withGame.copy(journal = numbered(unchanged + changedEntries.values.filterNotNull()))
         mutableLoaded.value = true
     }
 
@@ -176,8 +201,10 @@ class FirestoreStateStore(
         val onPhone = phoneStore.state.value
         val start = if (onPhone.importedTo == null) onPhone else AppState()
 
+        // Ids and page numbers may have changed since, so leave them out of the comparison.
+        val samples = SeedData.journal.map { it.copy(pageNumber = 0) }
         start.journal
-            .filter { it !in SeedData.journal }
+            .filter { it.copy(id = "", pageNumber = 0) !in samples }
             .reversed()
             .forEachIndexed { index, entry ->
                 // Older entries have no id or time. Small numbers keep them in order, first.

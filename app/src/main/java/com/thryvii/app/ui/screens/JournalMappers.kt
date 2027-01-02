@@ -9,13 +9,16 @@ import com.thryvii.app.data.model.StrokeData
 import com.thryvii.app.data.model.StrokePoint
 import com.thryvii.app.ui.drawableFor
 import com.thryvii.app.ui.keyFor
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.thryvii.app.data.model.JournalEntry as JournalEntryData
 
 // Convert journal entries between the types the UI draws with and the plain ones that are saved.
 
 internal fun JournalEntryData.toUi(): JournalEntry = JournalEntry(
     title = title,
-    caption = caption,
+    caption = cardCaption(),
     pageNumber = pageNumber,
     preview = preview,
     type = if (type == EntryType.DRAWING) EntryEditorMode.DRAWING else EntryEditorMode.WRITING,
@@ -32,8 +35,21 @@ internal fun JournalEntryData.toUi(): JournalEntry = JournalEntry(
             strokeWidthDp = stroke.widthDp.dp
         )
     },
-    canvasWidth = canvasWidth
+    canvasWidth = canvasWidth,
+    id = id,
+    createdAt = createdAt
 )
+
+/** The date format used on journal pages. */
+internal fun journalDate(date: Date = Date()): String =
+    SimpleDateFormat("M/d/yy", Locale.getDefault()).format(date)
+
+/** "Today, art" on the day it was made and "12/31/26, art" after that. */
+private fun JournalEntryData.cardCaption(): String {
+    if (createdAt == 0L) return caption // the sample entries
+    val day = if (date == journalDate()) "Today" else date
+    return "$day, ${if (type == EntryType.DRAWING) "art" else "writing"}"
+}
 
 internal fun JournalEntry.toData(): JournalEntryData = JournalEntryData(
     title = title,
@@ -54,5 +70,7 @@ internal fun JournalEntry.toData(): JournalEntryData = JournalEntryData(
             widthDp = stroke.strokeWidthDp.value
         )
     },
-    canvasWidth = canvasWidth
+    canvasWidth = canvasWidth,
+    id = id,
+    createdAt = createdAt
 )

@@ -88,6 +88,8 @@ data class JournalEntry(
     val id: String = "",
     /** When it was saved, in milliseconds. Entries are sorted and numbered by this. */
     val createdAt: Long = 0L,
+    /** When it was last saved or edited. Different for every version of the entry. */
+    val updatedAt: Long = 0L,
     /** Width in pixels of the canvas the strokes were drawn on, to fit them to other screens. */
     val canvasWidth: Float? = null
 )
